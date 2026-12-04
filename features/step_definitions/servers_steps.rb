@@ -310,9 +310,11 @@ Then('I should receive request details without proxy credentials from the local 
 end
 
 Then('the local HTTP proxy server should not forward hop-by-hop request headers') do
+  expect(@response.code).to eq('200')
+
   body = JSON.parse(@response.body)
 
-  expect(@response.code).to eq(200)
+  expect(body['body']).to eq('Hello World!')
   expect(body.values_at('connection', 'connection_scoped', 'keep_alive', 'te', 'trailer', 'transfer_encoding', 'upgrade')).to all(be_nil)
 end
 

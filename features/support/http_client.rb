@@ -124,24 +124,24 @@ module Nonnative
 
       def inspect_request_with_hop_by_hop_headers
         with_retry(1, 1) do
-          post(
-            'inspect',
-            'Hello World!',
-            {
-              headers: {
-                connection: 'X-Connection-Scoped',
-                x_connection_scoped: 'not-for-upstream',
-                keep_alive: 'timeout=5',
-                te: 'trailers',
-                trailer: 'X-Trailer',
-                transfer_encoding: 'chunked',
-                upgrade: 'websocket',
-                content_type: :json
-              },
-              read_timeout: 1,
-              open_timeout: 1
-            }
-          )
+          endpoint = URI.join(host, 'inspect')
+          headers = {
+            'Connection' => 'X-Connection-Scoped',
+            'X-Connection-Scoped' => 'not-for-upstream',
+            'Keep-Alive' => 'timeout=5',
+            'TE' => 'trailers',
+            'Trailer' => 'X-Trailer',
+            'Transfer-Encoding' => 'chunked',
+            'Upgrade' => 'websocket',
+            'Content-Type' => 'application/json'
+          }
+          request = Net::HTTP::Post.new(endpoint, headers)
+          # Streaming lets Net::HTTP frame the body using only Transfer-Encoding.
+          request.body_stream = StringIO.new('Hello World!')
+
+          Net::HTTP.start(endpoint.host, endpoint.port, nil, open_timeout: 1, read_timeout: 1) do |http|
+            http.request(request)
+          end
         end
       end
 
