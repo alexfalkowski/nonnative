@@ -169,7 +169,7 @@ require 'nonnative/startup'
 - `readiness(...)`: calls `/<name>/readyz`.
 - `metrics(...)`: calls `/<name>/metrics`.
 
-Each method accepts RestClient options such as `headers`, `open_timeout`, and `read_timeout`.
+Each method accepts `headers`, `open_timeout`, `read_timeout`, and `max_redirects`.
 
 ```ruby
 response = Nonnative.observability.health(
@@ -181,10 +181,17 @@ response = Nonnative.observability.health(
 expect(response.code).to eq(200)
 ```
 
-HTTP error statuses are returned as response objects so callers can inspect `.code` and `.body`.
-Broken connections raise their RestClient exceptions, and a request timeout raises either a RestClient
-timeout exception or `Timeout::Error` (the latter when `read_timeout` bounds a Net::HTTP retry of an
-idempotent verb); observability requests are not retried automatically.
+All HTTP statuses return a `Nonnative::HTTPResponse` with an integer `.code`, a string `.body`, and
+symbol-keyed `.headers`. A supplied `read_timeout` bounds the whole request, including redirects.
+Timeouts raise `Timeout::Error` or a subclass. Other network errors propagate to the caller.
+
+When upgrading from 3.x, read the response body through `.body` and update exception handling to use
+Ruby timeout or connection errors. Subclasses of `Nonnative::HTTPClient` can use the protected verb
+helpers or `request` in place of `resource`, for example `request(:get, 'healthz', read_timeout: 2)`.
+Credentials in the base URL supply Basic authentication. An explicit `Authorization` header takes precedence.
+The response header map omits wire names containing literal underscores so each key identifies one header.
+Pass encoded string bodies and use the options documented
+on [the HTTP client](lib/nonnative/http_client.rb). Set `max_redirects: 0` to inspect the original response.
 
 `Nonnative.grpc_health` is a helper for the standard gRPC health checking protocol:
 
@@ -606,13 +613,15 @@ The system allows you to define an in-process HTTP forward proxy server for exte
 
 The upstream scheme defaults to HTTPS on the scheme's default port; pass `scheme:`/`port:` to
 `Nonnative::HTTPProxyServer.new` to target an `http://` upstream or a non-default port. The whole
-upstream call defaults to a one-second bound, including Net::HTTP's built-in retry of an
-unresponsive idempotent request; pass `upstream_timeout:` to tune it for a slow dependency. The
+upstream call defaults to a one-second bound, including same-origin redirects. Pass
+`upstream_timeout:` to tune it for a slow dependency. The
 proxy forwards the request path and query for `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, and
-`OPTIONS`, while removing proxy credentials, `Host`, `Accept-Encoding`, hop-by-hop headers, and
-headers nominated by `Connection` before the upstream request.
+`OPTIONS`, while removing proxy credentials, `Host`, `Accept-Encoding`, request framing,
+hop-by-hop headers, and headers nominated by `Connection` before the upstream request.
 
 The proxy preserves the upstream status, body, and safe end-to-end response headers such as `Content-Type`, `ETag`, and application-specific metadata. It removes hop-by-hop, connection-nominated, proxy-authentication, and framing headers; `Set-Cookie`, `Location`, and `Content-Encoding` are not forwarded.
+
+For range requests the proxy asks the upstream for identity encoding. If an upstream body is still encoded after transport decoding, the proxy returns `502`.
 
 When the upstream is unavailable, disconnects unexpectedly, or times out, the proxy returns a clean gateway response (`502` or `504`) instead of exposing an internal exception page.
 

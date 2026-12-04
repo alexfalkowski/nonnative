@@ -3,10 +3,9 @@
 module Nonnative
   # Helper utilities for building request headers for HTTP and gRPC clients.
   #
-  # This class returns Ruby hashes suitable for passing into client libraries (for example
-  # RestClient for HTTP or gRPC call metadata).
+  # Pass these hashes as `headers:` to {Nonnative::HTTPClient} or as gRPC call metadata.
   #
-  # @example HTTP user-agent (RestClient style)
+  # @example HTTP user-agent
   #   headers = Nonnative::Header.http_user_agent('my-client/1.0')
   #   # => { user_agent: "my-client/1.0" }
   #
@@ -22,13 +21,11 @@ module Nonnative
   #   headers = Nonnative::Header.auth_bearer('token')
   #   # => { authorization: "Bearer token" }
   #
-  # @see https://github.com/rest-client/rest-client RestClient
+  # @see Nonnative::HTTPClient
   # @see https://grpc.io/docs/guides/concepts/ gRPC concepts (metadata)
   class Header
     class << self
       # Builds an HTTP `User-Agent` header hash.
-      #
-      # This uses the key style commonly used by RestClient (`user_agent:`).
       #
       # @param user_agent [String] user agent value
       # @return [Hash{Symbol=>String}] header hash containing the user agent
