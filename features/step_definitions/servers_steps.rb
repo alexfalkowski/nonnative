@@ -98,6 +98,16 @@ Given('I configure the system programmatically with an unresponsive health serve
   end
 end
 
+Given('I have an HTTP client with Basic credentials in its base URL') do
+  server = configured_server('http_server_1')
+  uri = URI::HTTP.build(host: server.host, port: server.port, userinfo: 'reader:p%40ss+word')
+  @http_client = Nonnative::Features::HTTPClient.new(uri.to_s)
+end
+
+Given('the HTTP server will reset the first request') do
+  Nonnative::Features::Service.reset_next_request = true
+end
+
 When('I send a message with the tcp client to the servers') do
   @responses = %w[tcp_server_1 tcp_server_2].map { |name| tcp_client_for_server(name).request('') }
 end
@@ -112,6 +122,34 @@ end
 
 When('I send a mounted message with the HTTP client to the server') do
   @responses = [http_client_for_server('http_server_1').mounted_get]
+end
+
+When('I request a response with quoted Content-Type parameters') do
+  @responses = [http_client_for_server('http_server_1').fetch('quoted-content-type', timeout: 1)]
+end
+
+When('I request {string} with the HTTP client') do |path|
+  @response = http_client_for_server('http_server_1').fetch(path, timeout: 1)
+end
+
+When('I follow a redirect with the URL credentials') do
+  @response = @http_client.fetch('auth-redirect', timeout: 1)
+end
+
+When('I follow the same redirect with an explicit bearer token') do
+  @response = @http_client.fetch('auth-redirect', timeout: 1, headers: Nonnative::Header.auth_bearer('test-token'))
+end
+
+When('I request the endpoint with two attempts') do
+  @responses = [http_client_for_server('http_server_1').fetch_with_retry('reset-once')]
+end
+
+When('I request a byte range from {string} through the local HTTP proxy') do |path|
+  @response = http_client_for_server('local_http_proxy_server').fetch(path, timeout: 1, headers: { range: 'bytes=0-3' })
+end
+
+When('I post {string} with {string} set to {string} to an endpoint that returns 303') do |body, header, value|
+  @response = http_client_for_server('http_server_1').post_for_redirect(body, headers: { header => value })
 end
 
 When('I send a root message with the HTTP client to the server') do
@@ -172,11 +210,27 @@ Then('resolving the proxy kind should fail with an argument error containing {st
 end
 
 When('I send a successful message to the HTTP proxy server') do
-  @response = RestClient::Resource.new("http://localhost:#{configured_server('http_proxy_server').port}").get
+  @response = http_client_for_server('http_proxy_server').fetch('/', timeout: 3)
 end
 
 When('I send a not found message to the local HTTP proxy server') do
   @response = http_client_for_server('local_http_proxy_server').not_found
+end
+
+When('I request a same-origin redirect with the HTTP client') do
+  @responses = [http_client_for_server('http_server_1').fetch('redirect', timeout: 1)]
+end
+
+When('I request the same redirect without following it') do
+  @response = http_client_for_server('http_server_1').fetch('redirect', timeout: 1, max_redirects: 0)
+end
+
+When('I request a redirect to another origin') do
+  @response = http_client_for_server('http_server_1').fetch('other-origin-redirect', timeout: 1)
+end
+
+When('I request a same-origin redirect through the local HTTP proxy server') do
+  @responses = [http_client_for_server('local_http_proxy_server').fetch('redirect', timeout: 1, max_redirects: 0)]
 end
 
 When('I send a {string} request with body {string} to the local HTTP proxy server') do |verb, body|
@@ -212,21 +266,15 @@ When('I send a HEAD request to the local HTTP proxy server') do
 end
 
 When('I send a request to the unreachable HTTP proxy server') do
-  @response = RestClient::Request.execute(method: :get, url: 'http://localhost:4570/hello', open_timeout: 1, read_timeout: 1)
-rescue RestClient::ExceptionWithResponse => e
-  @response = e.response
+  @response = http_client_for_server('unreachable_http_proxy_server').fetch('hello', timeout: 1)
 end
 
 When('I send a request to the unresponsive HTTP proxy server') do
-  @response = RestClient::Request.execute(method: :get, url: 'http://localhost:4570/hello', open_timeout: 3, read_timeout: 3)
-rescue RestClient::ExceptionWithResponse => e
-  @response = e.response
+  @response = http_client_for_server('unresponsive_http_proxy_server').fetch('hello', timeout: 3)
 end
 
 When('I send a request with a short client timeout to the unresponsive HTTP proxy server') do
-  @response = RestClient::Request.execute(method: :get, url: 'http://localhost:4570/hello', open_timeout: 0.5, read_timeout: 0.5)
-rescue RestClient::ExceptionWithResponse => e
-  @response = e.response
+  @response = http_client_for_server('unresponsive_http_proxy_server').fetch('hello', timeout: 0.5)
 end
 
 When('I request health from the unresponsive health server with a {float} second read timeout') do |duration|
@@ -259,6 +307,44 @@ end
 Then('I should receive an HTTP response with an empty body and status {int}') do |status|
   expect(@response.code).to eq(status)
   expect(@response.body).to be_nil.or eq('')
+end
+
+Then('I should see a redirect with location {string}') do |location|
+  expect(@response.code).to eq(302)
+  expect(@response.headers[:location]).to eq(location)
+end
+
+Then('the redirect target should receive Basic credentials {string}') do |credentials|
+  expect(@response.code).to eq(200)
+  expect(JSON.parse(@response.body).fetch('authorization')).to eq(Nonnative::Header.auth_basic(credentials).fetch(:authorization))
+end
+
+Then('the redirect target should receive the explicit bearer token') do
+  expect(@response.code).to eq(200)
+  expect(JSON.parse(@response.body).fetch('authorization')).to eq('Bearer test-token')
+end
+
+Then('the response headers should preserve both cookies and omit literal underscore fields') do
+  expect(@response.code).to eq(201)
+  expect(@response.headers.fetch(:set_cookie)).to eq(['first=1', 'second=2'])
+  expect(@response.headers).not_to have_key(:x_fixture)
+end
+
+Then('I should receive the full unencoded report') do
+  expect(@response.code).to eq(200)
+  expect(@response.body).to eq('report contents')
+  expect(@response.headers).not_to have_key(:content_encoding)
+end
+
+Then('the redirect target should receive a GET with an empty body and no framing headers') do
+  expect(@response.code).to eq(200)
+  expect(JSON.parse(@response.body)).to include('method' => 'GET', 'body' => '', 'content_length' => nil, 'transfer_encoding' => nil)
+end
+
+Then('I should receive the original bytes for the unknown charset') do
+  expect(@response.code).to eq(200)
+  expect(@response.headers[:content_type]).to eq('text/plain; charset=x-unknown')
+  expect(@response.body).to eq("caf\xE9".b)
 end
 
 Then('I should receive a gRPC {string} response') do |response|
@@ -310,7 +396,7 @@ Then('I should receive request details without proxy credentials from the local 
 end
 
 Then('the local HTTP proxy server should not forward hop-by-hop request headers') do
-  expect(@response.code).to eq('200')
+  expect(@response.code).to eq(200)
 
   body = JSON.parse(@response.body)
 
@@ -337,6 +423,7 @@ Then('I should receive preserved response metadata from the local HTTP proxy ser
   expect(@response.headers[:x_end_to_end]).to eq('preserved')
   expect(@response.headers[:www_authenticate]).to eq('Bearer realm="response-test"')
   expect(@response.headers[:proxy_authenticate]).to be_nil
+  expect(@response.headers).not_to have_key(:set_cookie)
   expect(@response.headers[:x_upstream_only]).to be_nil
 end
 

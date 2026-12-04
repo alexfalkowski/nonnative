@@ -23,6 +23,18 @@ Feature: Servers
     When I send a message with the HTTP client to the servers
     Then I should receive an HTTP "Hello World!" response
 
+  Scenario: HTTP clients read UTF-8 bodies with quoted Content-Type parameters
+    Given I configure the system programmatically with servers
+    And I start the system
+    When I request a response with quoted Content-Type parameters
+    Then I should receive an HTTP "Café" response
+
+  Scenario: HTTP clients preserve the response bytes for an unknown charset
+    Given I configure the system programmatically with servers
+    And I start the system
+    When I request "/unknown-charset" with the HTTP client
+    Then I should receive the original bytes for the unknown charset
+
   Scenario: HTTP client supports HEAD and OPTIONS requests
     Given I configure the system programmatically with servers
     And I start the system
@@ -30,6 +42,55 @@ Feature: Servers
     Then I should receive an HTTP response with an empty body and status 200
     When I send an OPTIONS message with the HTTP client to the server
     Then I should receive an HTTP response with an empty body and status 200
+
+  Scenario: HTTP clients follow same-origin redirects unless disabled
+    Given I configure the system programmatically with servers
+    And I start the system
+    When I request a same-origin redirect with the HTTP client
+    Then I should receive an HTTP "Hello World!" response
+    When I request the same redirect without following it
+    Then I should see a redirect with location "/hello"
+    When I request a redirect to another origin
+    Then I should see a redirect with location "http://localhost:4567/hello"
+
+  Scenario Outline: HTTP clients follow a 303 after a POST using <header>
+    Given I configure the system programmatically with servers
+    And I start the system
+    When I post "hello" with "<header>" set to "<value>" to an endpoint that returns 303
+    Then the redirect target should receive a GET with an empty body and no framing headers
+
+    Examples:
+      | header            | value   |
+      | Content-Length    | 5       |
+      | Transfer-Encoding | chunked |
+
+  Scenario: HTTP clients return a redirect whose location is malformed
+    Given I configure the system programmatically with servers
+    And I start the system
+    When I request "/malformed-redirect" with the HTTP client
+    Then I should see a redirect with location "/bad path"
+
+  Scenario: Basic URL credentials and explicit authorization survive a same-origin redirect
+    Given I configure the system programmatically with servers
+    And I have an HTTP client with Basic credentials in its base URL
+    And I start the system
+    When I follow a redirect with the URL credentials
+    Then the redirect target should receive Basic credentials "reader:p@ss+word"
+    When I follow the same redirect with an explicit bearer token
+    Then the redirect target should receive the explicit bearer token
+
+  Scenario: An HTTP client can retry after the server resets the connection
+    Given I configure the system programmatically with servers
+    And I start the system
+    And the HTTP server will reset the first request
+    When I request the endpoint with two attempts
+    Then I should receive an HTTP "Hello World!" response
+
+  Scenario: HTTP response headers distinguish cookies from custom fields
+    Given I configure the system programmatically with servers
+    And I start the system
+    When I request "/response-metadata" with the HTTP client
+    Then the response headers should preserve both cookies and omit literal underscore fields
 
   Scenario: HTTP servers compose mounted services
     Given I configure the system programmatically with a composed HTTP server

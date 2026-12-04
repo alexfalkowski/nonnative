@@ -27,6 +27,7 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = ['>= 4.0.0', '< 5.0.0']
   spec.metadata['rubygems_mfa_required'] = 'true'
 
+  spec.add_dependency 'accept_headers', '>= 0.3', '< 1'
   spec.add_dependency 'concurrent-ruby', '>= 1', '< 2'
   spec.add_dependency 'config', '>= 5', '< 6'
   spec.add_dependency 'cucumber', '>= 11', '< 13'
@@ -36,7 +37,6 @@ Gem::Specification.new do |spec|
   spec.add_dependency 'jwt', '>= 3', '< 4'
   spec.add_dependency 'jwt-eddsa', '>= 0', '< 3'
   spec.add_dependency 'puma', '>= 7', '< 9'
-  spec.add_dependency 'rest-client', '>= 2', '< 3'
   spec.add_dependency 'retriable', '>= 4', '< 6'
   spec.add_dependency 'rspec-benchmark', '>= 0', '< 1'
   spec.add_dependency 'rspec-expectations', '>= 3', '< 4'

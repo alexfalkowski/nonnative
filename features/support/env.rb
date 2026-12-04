@@ -6,8 +6,7 @@ require 'rbconfig'
 require 'fileutils'
 require 'tempfile'
 require 'tmpdir'
-require 'net/http'
-require 'stringio'
+require 'zlib'
 
 formatters = [SimpleCov::Formatter::HTMLFormatter, SimpleCov::Formatter::CoberturaFormatter]
 SimpleCov.formatter = SimpleCov::Formatter::MultiFormatter.new(formatters)

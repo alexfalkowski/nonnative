@@ -1,147 +1,103 @@
 # frozen_string_literal: true
 
 module Nonnative
-  # Minimal RestClient-based HTTP client with consistent exception handling.
+  # Base class for HTTP endpoint clients, such as {Nonnative::Observability}.
   #
-  # This class is intended to be subclassed by higher-level clients (for example
-  # {Nonnative::Observability}). It provides protected helpers for common HTTP verbs and a retry
-  # wrapper.
+  # The protected verb helpers take a path resolved against the base URL. POST,
+  # PUT, and PATCH take an encoded string body. Every helper returns an
+  # {Nonnative::HTTPResponse}, including for HTTP error statuses. Network errors
+  # propagate to the caller. The helpers accept these request options:
   #
-  # Error handling behavior:
-  # - Timeouts and broken connections (see {#initialize}) are re-raised so callers can handle them explicitly.
-  # - Other `RestClient::Exception` errors return the underlying `response` object.
+  # - `:headers`: HTTP header names as strings or symbols. Symbol names such as
+  #   `:user_agent` become hyphenated header names. Use full media types or
+  #   `:json` for `Accept` and `Content-Type`.
+  # - `:open_timeout`, `:read_timeout`: connection and read timeouts in seconds.
+  #   A supplied read timeout also bounds the full operation, including redirects.
+  # - `:max_redirects`: follow up to this many same-origin redirects (default 10).
+  #   Set it to 0 to receive the original response. GET and HEAD follow 301, 302,
+  #   and 307. A 303 is followed with GET.
   #
-  # @see Nonnative::Observability
+  # Requests are sent once per hop. Use {#with_retry} to explicitly retry a block
+  # on timeouts or premature connection closure.
   class HTTPClient
-    # @param host [String] base URL used to build request URLs (e.g. `"http://127.0.0.1:8080"`)
+    # URL credentials supply HTTP Basic authentication unless a request sets its own Authorization header.
+    #
+    # @param host [String] base HTTP or HTTPS URL
     def initialize(host)
       @host = host
-      @exceptions = [
-        RestClient::Exceptions::Timeout,
-        RestClient::ServerBrokeConnection,
-        ::Timeout::Error
-      ]
     end
 
     protected
 
-    # Executes the given block with retries for the configured network exceptions.
-    #
-    # @param tries [Integer] number of attempts
-    # @param wait [Numeric] base interval between retries (seconds)
-    # @yield the work to retry
+    # @param tries [Integer] total number of attempts
+    # @param wait [Numeric] base interval between attempts in seconds
     # @return [Object] the block result
     def with_retry(tries, wait, &)
-      Retriable.retriable(tries: tries, base_interval: wait, on: exceptions, &)
+      Retriable.retriable(tries: tries, base_interval: wait, on: [::Timeout::Error, EOFError, Errno::ECONNRESET, Errno::EPIPE], &)
     end
 
-    # Performs a GET request.
-    #
-    # @param pathname [String] path relative to `host`
-    # @param opts [Hash] RestClient request options (e.g. `headers`, `read_timeout`, `open_timeout`)
-    # @return [RestClient::Response, String] response for non-2xx errors, otherwise the RestClient result
     def get(pathname, opts = {})
-      with_exception(opts) do
-        resource(pathname, opts).get
-      end
+      request(:get, pathname, **opts)
     end
 
-    # Performs a POST request.
-    #
-    # @param pathname [String] path relative to `host`
-    # @param payload [Object] request payload
-    # @param opts [Hash] RestClient request options
-    # @return [RestClient::Response, String] response for non-2xx errors, otherwise the RestClient result
     def post(pathname, payload, opts = {})
-      with_exception(opts) do
-        resource(pathname, opts).post(payload)
-      end
+      request(:post, pathname, payload, **opts)
     end
 
-    # Performs a DELETE request.
-    #
-    # @param pathname [String] path relative to `host`
-    # @param opts [Hash] RestClient request options
-    # @return [RestClient::Response, String] response for non-2xx errors, otherwise the RestClient result
     def delete(pathname, opts = {})
-      with_exception(opts) do
-        resource(pathname, opts).delete
-      end
+      request(:delete, pathname, **opts)
     end
 
-    # Performs a PUT request.
-    #
-    # @param pathname [String] path relative to `host`
-    # @param payload [Object] request payload
-    # @param opts [Hash] RestClient request options
-    # @return [RestClient::Response, String] response for non-2xx errors, otherwise the RestClient result
     def put(pathname, payload, opts = {})
-      with_exception(opts) do
-        resource(pathname, opts).put(payload)
-      end
+      request(:put, pathname, payload, **opts)
     end
 
-    # Performs a PATCH request.
-    #
-    # @param pathname [String] path relative to `host`
-    # @param payload [Object] request payload
-    # @param opts [Hash] RestClient request options
-    # @return [RestClient::Response, String] response for non-2xx errors, otherwise the RestClient result
     def patch(pathname, payload, opts = {})
-      with_exception(opts) do
-        resource(pathname, opts).patch(payload)
-      end
+      request(:patch, pathname, payload, **opts)
     end
 
-    # Performs a HEAD request.
-    #
-    # @param pathname [String] path relative to `host`
-    # @param opts [Hash] RestClient request options (e.g. `headers`, `read_timeout`, `open_timeout`)
-    # @return [RestClient::Response, String] response for non-2xx errors, otherwise the RestClient result
     def head(pathname, opts = {})
-      with_exception(opts) do
-        resource(pathname, opts).head
-      end
+      request(:head, pathname, **opts)
     end
 
-    # Performs an OPTIONS request.
-    #
-    # @param pathname [String] path relative to `host`
-    # @param opts [Hash] RestClient request options (e.g. `headers`, `read_timeout`, `open_timeout`)
-    # @return [RestClient::Response, String] response for non-2xx errors, otherwise the RestClient result
     def options(pathname, opts = {})
-      with_exception(opts) do
-        RestClient::Request.execute(opts.merge(method: :options, url: request_url(pathname)))
-      end
+      request(:options, pathname, **opts)
     end
 
-    # Creates a RestClient resource for a relative path.
+    # Sends an HTTP request with the options documented on {Nonnative::HTTPClient}.
     #
-    # @param pathname [String] path relative to `host`
-    # @param opts [Hash] RestClient request options
-    # @return [RestClient::Resource]
-    def resource(pathname, opts)
-      RestClient::Resource.new(request_url(pathname), opts)
+    # @param method [Symbol] lowercase HTTP verb, such as `:delete`
+    # @param pathname [String] path resolved against the base URL
+    # @param payload [String, nil] encoded request body
+    # @param opts [Hash] request options
+    # @return [Nonnative::HTTPResponse]
+    def request(method, pathname, payload = nil, **opts)
+      uri = URI.join(host, pathname)
+      headers = normalize_headers(opts.fetch(:headers, {}))
+      if uri.user
+        credentials = URI.decode_uri_component("#{uri.user}:#{uri.password}")
+        headers['authorization'] ||= Header.auth_basic(credentials).fetch(:authorization)
+        uri.user = nil
+      end
+      transport = HTTPTransport.new(**opts, headers:)
+      response = ::Timeout.timeout(opts[:read_timeout]) do
+        transport.request(method, uri, payload)
+      end
+
+      HTTPResponse.new(response)
     end
 
     private
 
-    attr_reader :host, :exceptions
+    attr_reader :host
 
-    def request_url(pathname)
-      URI.join(host, pathname).to_s
-    end
-
-    # Net::HTTP silently retries idempotent verbs once on a read timeout, so bound the whole call
-    # (including any retry) by the wall clock rather than trusting `:read_timeout` alone.
-    def with_exception(opts = {}, &)
-      timeout = opts[:read_timeout]
-
-      timeout ? ::Timeout.timeout(timeout, &) : yield
-    rescue *exceptions => e
-      raise e
-    rescue RestClient::Exception => e
-      e.response
+    def normalize_headers(headers)
+      headers.to_h do |name, value|
+        key = name.is_a?(Symbol) ? name.to_s.tr('_', '-') : name
+        key = key.downcase
+        value = 'application/json' if %w[accept content-type].include?(key) && value == :json
+        [key, value.to_s]
+      end
     end
   end
 end

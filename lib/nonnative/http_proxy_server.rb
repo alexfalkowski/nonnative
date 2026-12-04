@@ -46,6 +46,7 @@ module Nonnative
     NON_FORWARDABLE_REQUEST_HEADERS = %w[
       host
       accept-encoding
+      content-length
       version
       proxy-authenticate
       proxy-authorization
@@ -58,16 +59,13 @@ module Nonnative
       upgrade
     ].freeze
 
-    GATEWAY_TIMEOUT_ERRORS = [
-      RestClient::Exceptions::Timeout,
-      ::Timeout::Error
-    ].freeze
-
     GATEWAY_CONNECTION_ERRORS = [
-      RestClient::ServerBrokeConnection,
-      Errno::ECONNREFUSED,
-      Errno::EHOSTUNREACH,
-      SocketError
+      EOFError,
+      SocketError,
+      SystemCallError,
+      Net::HTTPBadResponse,
+      Net::HTTPHeaderSyntaxError,
+      OpenSSL::SSL::SSLError
     ].freeze
 
     # Match malformed percent escapes and bytes outside RFC 3986's path-safe set. Valid `%HH`
@@ -110,22 +108,21 @@ module Nonnative
     # @param url [String] upstream URL
     # @param headers [Hash] request headers
     # @param payload [String, nil] request payload
-    # @return [RestClient::Response] response for error statuses, otherwise RestClient return value
+    # @return [Net::HTTPResponse] upstream response for any HTTP status
     # @raise [Sinatra::Halt] with a gateway status when the upstream is unavailable or times out
     def api_response(method:, url:, headers:, payload: nil)
-      options = { method:, url:, headers:, open_timeout: settings.upstream_timeout, read_timeout: settings.upstream_timeout }
-      options[:payload] = payload unless payload.nil?
+      timeout = settings.upstream_timeout
+      headers = headers.merge('Accept-Encoding' => 'identity') if headers.key?('Range')
+      transport = HTTPTransport.new(headers:, open_timeout: timeout, read_timeout: timeout)
+      response = ::Timeout.timeout(timeout) { transport.request(method, URI(url), payload) }
+      # Net::HTTP removes Content-Encoding when it decodes the body.
+      encoding = response['content-encoding']
+      halt 502 if response.body && encoding && !encoding.casecmp?('identity')
 
-      # Net::HTTP retries idempotent verbs once on a read timeout, so bound the whole
-      # call (including any retry) by the wall clock rather than trusting read_timeout alone.
-      ::Timeout.timeout(settings.upstream_timeout) { RestClient::Request.execute(options) }
-    rescue *GATEWAY_TIMEOUT_ERRORS
+      response
+    rescue ::Timeout::Error, Errno::ETIMEDOUT
       halt 504
     rescue *GATEWAY_CONNECTION_ERRORS
-      halt 502
-    rescue RestClient::Exception => e
-      return e.response if e.response
-
       halt 502
     end
 
@@ -144,7 +141,7 @@ module Nonnative
     private
 
     def forward_response_headers(response)
-      raw_headers = response.raw_headers
+      raw_headers = response.to_hash
       connection_headers = response_connection_headers(raw_headers)
 
       raw_headers.each_with_object({}) do |(header, value), result|
@@ -176,7 +173,7 @@ module Nonnative
     end
 
     def forward_request_header?(header)
-      header.start_with?('HTTP_') || %w[CONTENT_TYPE CONTENT_LENGTH].include?(header)
+      header.start_with?('HTTP_') || header == 'CONTENT_TYPE'
     end
 
     def normalized_request_header_name(header)
@@ -203,7 +200,7 @@ module Nonnative
       res = api_response(method: :head, url: build_url(request, settings), headers: forward_request_headers(request))
 
       headers(forward_response_headers(res))
-      status res.code
+      status res.code.to_i
     end
 
     %w[get post put patch delete options].each do |verb|
@@ -216,8 +213,8 @@ module Nonnative
         )
 
         headers(forward_response_headers(res))
-        status res.code
-        res.body
+        status res.code.to_i
+        res.body.to_s
       end
     end
   end

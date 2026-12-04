@@ -3,6 +3,18 @@
 module Nonnative
   module Features
     class HTTPClient < Nonnative::HTTPClient
+      def fetch(pathname, timeout:, **)
+        request(:get, pathname, read_timeout: timeout, open_timeout: timeout, **)
+      end
+
+      def fetch_with_retry(pathname)
+        with_retry(2, 0) { fetch(pathname, timeout: 1) }
+      end
+
+      def post_for_redirect(body, headers:)
+        post('see-other', body, headers:, read_timeout: 1, open_timeout: 1)
+      end
+
       def hello_get
         with_retry(1, 1) do
           headers = Nonnative::Header.http_user_agent('test 1.0').merge({ content_type: :json, accept: :json })
@@ -85,18 +97,7 @@ module Nonnative
 
       def inspect_request(verb, body)
         with_retry(1, 1) do
-          headers = inspect_headers(verb)
-
-          with_exception do
-            RestClient::Request.execute(
-              method: verb.to_sym,
-              url: URI.join(host, 'inspect').to_s,
-              payload: body,
-              headers:,
-              read_timeout: 1,
-              open_timeout: 1
-            )
-          end
+          request(verb.to_sym, 'inspect', body, headers: inspect_headers(verb), read_timeout: 1, open_timeout: 1)
         end
       end
 
@@ -109,22 +110,12 @@ module Nonnative
             accept: :json
           }
 
-          with_exception do
-            RestClient::Request.execute(
-              method: verb.to_sym,
-              url: URI.join(host, 'inspect').to_s,
-              payload: 'Hello World!',
-              headers:,
-              read_timeout: 1,
-              open_timeout: 1
-            )
-          end
+          request(verb.to_sym, 'inspect', 'Hello World!', headers:, read_timeout: 1, open_timeout: 1)
         end
       end
 
       def inspect_request_with_hop_by_hop_headers
         with_retry(1, 1) do
-          endpoint = URI.join(host, 'inspect')
           headers = {
             'Connection' => 'X-Connection-Scoped',
             'X-Connection-Scoped' => 'not-for-upstream',
@@ -135,13 +126,7 @@ module Nonnative
             'Upgrade' => 'websocket',
             'Content-Type' => 'application/json'
           }
-          request = Net::HTTP::Post.new(endpoint, headers)
-          # Streaming lets Net::HTTP frame the body using only Transfer-Encoding.
-          request.body_stream = StringIO.new('Hello World!')
-
-          Net::HTTP.start(endpoint.host, endpoint.port, nil, open_timeout: 1, read_timeout: 1) do |http|
-            http.request(request)
-          end
+          post('inspect', 'Hello World!', headers:, read_timeout: 1, open_timeout: 1)
         end
       end
 

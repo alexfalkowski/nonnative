@@ -28,7 +28,7 @@ module Nonnative
 
     class Service < Nonnative::HTTPService
       class << self
-        attr_accessor :health_body, :health_status
+        attr_accessor :health_body, :health_status, :reset_next_request
       end
 
       self.health_body = ''
@@ -77,6 +77,8 @@ module Nonnative
             'Content-Type' => 'application/problem+json',
             'ETag' => '"response-v1"',
             'X-End-To-End' => 'preserved',
+            'X_Fixture' => 'literal underscore',
+            'Set-Cookie' => ['first=1', 'second=2'],
             'WWW-Authenticate' => 'Bearer realm="response-test"',
             'Proxy-Authenticate' => 'Basic realm="proxy"',
             'Connection' => 'X-Upstream-Only',
@@ -89,6 +91,68 @@ module Nonnative
 
       get '/hello' do
         'Hello World!'.to_json
+      end
+
+      get '/quoted-content-type' do
+        headers('Content-Type' => 'application/json; Charset="UTF-8"; title="Coffee \"roast\";charset=us-ascii";')
+        'Café'.to_json
+      end
+
+      get '/unknown-charset' do
+        headers('Content-Type' => 'text/plain; charset=x-unknown')
+        "caf\xE9".b
+      end
+
+      get '/redirect' do
+        headers('Location' => '/hello')
+        status 302
+      end
+
+      get '/auth-redirect' do
+        halt 401 unless request.env['HTTP_AUTHORIZATION']
+
+        headers('Location' => '/redirect-target')
+        status 302
+      end
+
+      get '/reset-once' do
+        if Service.reset_next_request
+          Service.reset_next_request = false
+          socket = request.env.fetch('rack.hijack').call
+          socket.setsockopt(Socket::Option.linger(true, 0))
+          socket.close
+        end
+        'Hello World!'.to_json
+      end
+
+      get '/report' do
+        halt 400 unless request.env['HTTP_RANGE'] == 'bytes=0-3'
+
+        if request.env['HTTP_ACCEPT_ENCODING'] == 'identity' && !params.key?('force_gzip')
+          'report contents'
+        else
+          headers('Content-Encoding' => 'gzip')
+          Zlib.gzip('report contents')
+        end
+      end
+
+      get '/other-origin-redirect' do
+        headers('Location' => "http://localhost:#{request.port}/hello")
+        status 302
+      end
+
+      get '/malformed-redirect' do
+        headers('Location' => '/bad path')
+        status 302
+      end
+
+      post '/see-other' do
+        headers('Location' => '/redirect-target')
+        status 303
+      end
+
+      get '/redirect-target' do
+        inspect_request.to_json
       end
 
       post '/hello' do

@@ -7,9 +7,13 @@ module Nonnative
       Errno::ECONNREFUSED,
       Errno::EHOSTUNREACH,
       Errno::ECONNRESET,
+      Errno::EPIPE,
+      Errno::ETIMEDOUT,
       SocketError,
-      RestClient::Exceptions::Timeout,
-      RestClient::ServerBrokeConnection
+      Net::OpenTimeout,
+      Net::ReadTimeout,
+      Net::WriteTimeout,
+      EOFError
     ].freeze
 
     # @param process [Nonnative::ConfigurationProcess] process configuration

@@ -12,11 +12,9 @@ module Nonnative
   # - `/<name>/readyz`
   # - `/<name>/metrics`
   #
-  # Requests are performed using {Nonnative::HTTPClient}, so callers may pass RestClient options
-  # such as `headers`, `open_timeout`, and `read_timeout`. HTTP error statuses are returned as response
-  # objects; broken connections raise their RestClient exceptions, and a timeout raises either a
-  # RestClient timeout exception or `Timeout::Error` (the latter when `read_timeout` bounds a Net::HTTP
-  # retry of an idempotent verb). Requests are not retried automatically.
+  # Requests accept the options documented on {Nonnative::HTTPClient}. Each call
+  # returns a {Nonnative::HTTPResponse} for any HTTP status. Timeouts raise
+  # `Timeout::Error` or a subclass. Other network errors propagate to the caller.
   #
   # @example
   #   Nonnative.configure do |config|
@@ -32,32 +30,32 @@ module Nonnative
   class Observability < Nonnative::HTTPClient
     # Calls `/<name>/healthz`.
     #
-    # @param opts [Hash] RestClient options (e.g. `headers`, `read_timeout`, `open_timeout`)
-    # @return [RestClient::Response, String] response for non-2xx errors, otherwise the RestClient result
+    # @param opts [Hash] request options from {Nonnative::HTTPClient}
+    # @return [Nonnative::HTTPResponse]
     def health(opts = {})
       get("#{name}/healthz", opts)
     end
 
     # Calls `/<name>/livez`.
     #
-    # @param opts [Hash] RestClient options (e.g. `headers`, `read_timeout`, `open_timeout`)
-    # @return [RestClient::Response, String] response for non-2xx errors, otherwise the RestClient result
+    # @param opts [Hash] request options from {Nonnative::HTTPClient}
+    # @return [Nonnative::HTTPResponse]
     def liveness(opts = {})
       get("#{name}/livez", opts)
     end
 
     # Calls `/<name>/readyz`.
     #
-    # @param opts [Hash] RestClient options (e.g. `headers`, `read_timeout`, `open_timeout`)
-    # @return [RestClient::Response, String] response for non-2xx errors, otherwise the RestClient result
+    # @param opts [Hash] request options from {Nonnative::HTTPClient}
+    # @return [Nonnative::HTTPResponse]
     def readiness(opts = {})
       get("#{name}/readyz", opts)
     end
 
     # Calls `/<name>/metrics`.
     #
-    # @param opts [Hash] RestClient options (e.g. `headers`, `read_timeout`, `open_timeout`)
-    # @return [RestClient::Response, String] response for non-2xx errors, otherwise the RestClient result
+    # @param opts [Hash] request options from {Nonnative::HTTPClient}
+    # @return [Nonnative::HTTPResponse]
     def metrics(opts = {})
       get("#{name}/metrics", opts)
     end

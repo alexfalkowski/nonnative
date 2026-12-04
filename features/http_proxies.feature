@@ -21,6 +21,12 @@ Feature: HTTP proxies
     When I send a not found message to the local HTTP proxy server
     Then I should receive an HTTP not found response
 
+  Scenario: The local HTTP proxy follows a same-origin upstream redirect
+    Given I configure the system programmatically with a local HTTP proxy server
+    And I start the system
+    When I request a same-origin redirect through the local HTTP proxy server
+    Then I should receive an HTTP "Hello World!" response
+
   Scenario: The local HTTP proxy does not forward proxy credentials
     Given I configure the system programmatically with a local HTTP proxy server
     And I start the system
@@ -44,6 +50,18 @@ Feature: HTTP proxies
     And I start the system
     When I send a HEAD request to the local HTTP proxy server
     Then I should receive a successful response from the local HTTP proxy server
+
+  Scenario: The local HTTP proxy requests identity encoding when an upstream ignores a range
+    Given I configure the system programmatically with a local HTTP proxy server
+    And I start the system
+    When I request a byte range from "/report" through the local HTTP proxy
+    Then I should receive the full unencoded report
+
+  Scenario: The local HTTP proxy rejects a body that remains encoded after a range request
+    Given I configure the system programmatically with a local HTTP proxy server
+    And I start the system
+    When I request a byte range from "/report?force_gzip=1" through the local HTTP proxy
+    Then I should receive a clean bad gateway response
 
   Scenario: The local HTTP proxy returns a clean gateway error for an unreachable upstream
     Given I configure the system programmatically with an unreachable HTTP proxy server
