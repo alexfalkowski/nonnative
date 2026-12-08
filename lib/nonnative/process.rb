@@ -33,6 +33,7 @@ module Nonnative
     def start
       unless process_exists?
         @pid = process_spawn
+        @status = nil
         # Keep memory reads bound to the child spawned for this lifecycle.
         @memory = GetProcessMem.new(pid)
         wait_start
@@ -80,6 +81,18 @@ module Nonnative
       return if status.nil?
 
       terminated_description(status)
+    rescue Errno::ECHILD, Errno::ESRCH
+      nil
+    end
+
+    # Checks whether the child is running and retains its status if it exited.
+    #
+    # @api private
+    # @return [Boolean]
+    def running?
+      !pid.nil? && captured_status.nil?
+    rescue Errno::ECHILD, Errno::ESRCH
+      false
     end
 
     protected
@@ -98,10 +111,10 @@ module Nonnative
       return @status unless @status.nil?
       return if pid.nil?
 
-      # A process that exited during the readiness window has not been reaped yet.
-      @status = ::Process.waitpid2(pid, ::Process::WNOHANG)&.last
-    rescue Errno::ECHILD, Errno::ESRCH
-      nil
+      # A probe timeout must not interrupt us between reaping the child and saving its status.
+      Thread.handle_interrupt(Exception => :never) do
+        @status = ::Process.waitpid2(pid, ::Process::WNOHANG)&.last
+      end
     end
 
     def terminated_description(status)
@@ -140,7 +153,7 @@ module Nonnative
     end
 
     def process_exists?
-      return false if pid.nil?
+      return false if pid.nil? || @status
 
       signal = Signal.list['EXIT']
       ::Process.kill(signal, pid)

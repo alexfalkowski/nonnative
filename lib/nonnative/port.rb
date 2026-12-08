@@ -25,14 +25,17 @@ module Nonnative
 
     # Returns whether the configured host/port becomes connectable before the timeout elapses.
     #
-    # This method retries on common connection errors until either a connection succeeds
-    # (returns `true`) or the timeout elapses (returns `false`).
+    # Retries common connection errors until the port opens, the block declines the next attempt,
+    # or the timeout elapses.
     #
+    # @yieldreturn [Boolean] whether to continue with the connection attempt
     # @return [Boolean] `true` if the port opened in time; otherwise `false`
     def open?
       Nonnative.logger.info "checking if port '#{port}' is open on host '#{process.host}'"
 
       timeout.perform do
+        next false if block_given? && !yield
+
         open_socket
         true
       rescue Errno::ECONNREFUSED, Errno::EHOSTUNREACH

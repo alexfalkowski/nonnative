@@ -4,9 +4,9 @@ module Nonnative
   module Features
     module Context
       module ProcessConfiguration
-        def configure_http_readiness_process(status:)
+        def configure_http_readiness_process(status:, exit_status: nil)
           configure_with_defaults do |config|
-            add_process(config, http_readiness_process(status))
+            add_process(config, http_readiness_process(status, exit_status))
           end
         end
 
@@ -18,10 +18,13 @@ module Nonnative
 
         private
 
-        def http_readiness_process(status)
+        def http_readiness_process(status, exit_status)
+          command = [RbConfig.ruby, 'features/support/bin/http_readiness', '12426', '12427', status.to_s]
+          command << exit_status.to_s if exit_status
+
           {
             name: 'http_ready_process',
-            command: -> { [RbConfig.ruby, 'features/support/bin/http_readiness', '12426', '12427', status.to_s] },
+            command: -> { command },
             timeout: 2,
             wait: 0.1,
             host: '127.0.0.1',

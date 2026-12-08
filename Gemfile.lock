@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    nonnative (4.0.0)
+    nonnative (4.0.1)
       accept_headers (>= 0.3, < 1)
       concurrent-ruby (>= 1, < 2)
       config (>= 5, < 6)

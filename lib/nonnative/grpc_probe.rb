@@ -17,11 +17,14 @@ module Nonnative
 
     # Returns whether the configured gRPC health endpoint reports SERVING before timeout.
     #
+    # @yieldreturn [Boolean] whether to continue with the readiness request
     # @return [Boolean]
     def ready?
       Nonnative.logger.info "checking if readiness '#{endpoint}' is ready"
 
       timeout.perform do
+        next false if block_given? && !yield
+
         raise Nonnative::Error unless health.serving?
 
         true
