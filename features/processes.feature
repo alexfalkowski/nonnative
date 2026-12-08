@@ -58,6 +58,12 @@ Feature: Process runners
     When I attempt to start the system
     Then starting the system should raise an error containing "readiness: http://127.0.0.1:12427/test/readyz"
 
+  Scenario: A child exit during HTTP readiness ends the startup wait
+    Given I configure a process that exits on its HTTP readiness request
+    When I measure how long the startup attempt takes
+    Then starting the system should raise an error containing "process exited before readiness with exit status 23"
+    And the startup attempt should take less than 1.5 seconds
+
   Scenario: Process gRPC readiness gates startup
     Given I configure the system programmatically with a process gRPC readiness check
     And I start the system

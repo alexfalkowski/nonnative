@@ -6,6 +6,7 @@ require 'socket'
 tcp_port = ARGV.fetch(0).to_i
 http_port = ARGV.fetch(1).to_i
 readiness_status = ARGV.fetch(2).to_i
+exit_status = ARGV[3]&.to_i
 closing = false
 
 Signal.trap 'INT' do
@@ -56,7 +57,10 @@ Thread.new do
         break if line.nil? || line == "\r\n"
       end
 
-      status = request.include?('/test/readyz') ? readiness_status : 404
+      readiness_request = request.include?('/test/readyz')
+      exit exit_status if readiness_request && exit_status
+
+      status = readiness_request ? readiness_status : 404
       body = status == 200 ? 'ready' : 'not ready'
       conn.write "HTTP/1.1 #{status}\r\n"
       conn.write "Content-Length: #{body.bytesize}\r\n"

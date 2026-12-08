@@ -28,11 +28,14 @@ module Nonnative
 
     # Returns whether the configured HTTP endpoint returns a 2xx response before timeout.
     #
+    # @yieldreturn [Boolean] whether to continue with the readiness request
     # @return [Boolean]
     def ready?
       Nonnative.logger.info "checking if readiness '#{endpoint}' is ready"
 
       timeout.perform do
+        next false if block_given? && !yield
+
         response = get(path)
         raise Nonnative::Error unless ready_response?(response)
 

@@ -28,7 +28,8 @@ module Nonnative
     #
     # Externally managed services are handled first and checked for opt-in readiness. Servers are then
     # started and checked for readiness, followed by processes. Each readiness failure is described
-    # with the runner and, for a process that exited early, its termination detail.
+    # with the runner. When a child exits, its readiness checks stop retrying and the error
+    # includes its termination detail.
     #
     # @return [Array<String>] lifecycle and readiness-check errors collected while starting
     def start
@@ -128,7 +129,9 @@ module Nonnative
 
       @processes = []
       configuration.processes.each do |p|
-        @processes << [Nonnative::Process.new(p), Nonnative::Ports.new(p)]
+        process = Nonnative::Process.new(p)
+        ports = Nonnative::Ports.new(p) { process.running? }
+        @processes << [process, ports]
       end
 
       @processes

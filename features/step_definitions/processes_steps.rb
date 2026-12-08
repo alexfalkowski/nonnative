@@ -95,6 +95,10 @@ Given('I configure the system programmatically with a failing process HTTP readi
   configure_http_readiness_process(status: 503)
 end
 
+Given('I configure a process that exits on its HTTP readiness request') do
+  configure_http_readiness_process(status: 503, exit_status: 23)
+end
+
 Given('I configure the system programmatically with a process gRPC readiness check') do
   configure_grpc_readiness_process(status: :SERVING)
 end
@@ -144,6 +148,19 @@ end
 
 When('I send {string} with the TCP client {string} to the process') do |message, name|
   @response = tcp_client_for_process(name).request(message)
+end
+
+When('I measure how long the startup attempt takes') do
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  Nonnative.start
+rescue Nonnative::StartError => e
+  @start_error = e
+ensure
+  @startup_duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+end
+
+Then('the startup attempt should take less than {float} seconds') do |seconds|
+  expect(@startup_duration).to be < seconds
 end
 
 Then('I should receive a TCP {string} response') do |response|

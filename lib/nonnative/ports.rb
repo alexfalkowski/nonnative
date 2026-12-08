@@ -9,18 +9,25 @@ module Nonnative
   # @see Nonnative::Port
   class Ports
     # @param runner [#host, #ports, #timeout] runner configuration providing connection details
-    def initialize(runner)
+    # @yieldreturn [Boolean] whether startup should keep waiting for readiness
+    def initialize(runner, &running)
       @runner = runner
+      @running = running
       @ports = runner.ports.map { |port| Nonnative::Port.new(runner, port) }
       @readiness = readiness_probes
     end
 
     # Returns whether all configured ports become connectable and all configured HTTP/gRPC readiness
-    # probes report ready before their timeouts elapse.
+    # probes report ready before their timeouts elapse. The optional block must also allow startup
+    # to proceed after the probes finish, including when there are no probes.
     #
     # @return [Boolean]
     def open?
-      ports.all?(&:open?) && readiness.all?(&:ready?)
+      return false unless ports.all? { |port| port.open?(&running) }
+      return false unless readiness.all? { |probe| probe.ready?(&running) }
+      return true unless running
+
+      running.call
     end
 
     # Returns whether all configured ports become non-connectable before their timeouts elapse.
@@ -51,7 +58,7 @@ module Nonnative
 
     private
 
-    attr_reader :ports, :readiness, :runner
+    attr_reader :ports, :readiness, :runner, :running
 
     def readiness_probes
       return [] unless runner.respond_to?(:readiness)
