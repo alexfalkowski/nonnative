@@ -143,7 +143,7 @@ GEM
       prism (>= 1.6.0)
       tsort
     regexp_parser (2.13.4)
-    retriable (5.0.1)
+    retriable (5.0.2)
     rexml (3.4.4)
     rspec (3.13.2)
       rspec-core (~> 3.13.0)
