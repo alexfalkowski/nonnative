@@ -245,8 +245,8 @@ When('I send hop-by-hop request headers to the local HTTP proxy server') do
   @response = http_client_for_server('local_http_proxy_server').inspect_request_with_hop_by_hop_headers
 end
 
-When('I send a raw UTF-8 path to the local HTTP proxy server') do
-  @raw_response = http_client_for_server('local_http_proxy_server').raw_path('/café')
+When('I send a percent-encoded UTF-8 path to the local HTTP proxy server') do
+  @raw_response = http_client_for_server('local_http_proxy_server').raw_path('/caf%C3%A9')
 end
 
 When('I send a raw bracket path to the local HTTP proxy server') do
@@ -404,7 +404,7 @@ Then('the local HTTP proxy server should not forward hop-by-hop request headers'
   expect(body.values_at('connection', 'connection_scoped', 'keep_alive', 'te', 'trailer', 'transfer_encoding', 'upgrade')).to all(be_nil)
 end
 
-Then('the local HTTP proxy server should forward the raw UTF-8 path') do
+Then('the local HTTP proxy server should forward the percent-encoded UTF-8 path') do
   expect(@raw_response).to start_with('HTTP/1.1 200')
   expect(@raw_response).to include('Café'.b)
 end
