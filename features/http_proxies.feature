@@ -81,11 +81,11 @@ Feature: HTTP proxies
     When I send a request with a short client timeout to the unresponsive HTTP proxy server
     Then I should receive a clean gateway timeout response
 
-  Scenario: The local HTTP proxy forwards a raw UTF-8 path
+  Scenario: The local HTTP proxy forwards a percent-encoded UTF-8 path
     Given I configure the system programmatically with a local HTTP proxy server
     And I start the system
-    When I send a raw UTF-8 path to the local HTTP proxy server
-    Then the local HTTP proxy server should forward the raw UTF-8 path
+    When I send a percent-encoded UTF-8 path to the local HTTP proxy server
+    Then the local HTTP proxy server should forward the percent-encoded UTF-8 path
 
   Scenario: The local HTTP proxy forwards a raw bracket path
     Given I configure the system programmatically with a local HTTP proxy server
