@@ -17,7 +17,7 @@ executors:
       - image: alexfalkowski/ruby:4.24
   release:
     docker:
-      - image: alexfalkowski/release:8.66
+      - image: alexfalkowski/release:8.67
   alpine:
     docker:
       - image: alpine:latest
