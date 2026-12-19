@@ -14,7 +14,7 @@ commands:
 executors:
   ruby:
     docker:
-      - image: alexfalkowski/ruby:4.24
+      - image: alexfalkowski/ruby:4.25
   release:
     docker:
       - image: alexfalkowski/release:8.67
