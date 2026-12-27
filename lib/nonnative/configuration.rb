@@ -146,7 +146,7 @@ module Nonnative
           process_config.command = command(loaded_process)
           process_config.signal = loaded_process.signal
           process_config.environment = loaded_process.environment
-          process_config.readiness = loaded_process.readiness if loaded_process.readiness
+          process_config.readiness = loaded_process.readiness
           runner_attributes(process_config, loaded_process)
         end
       end
@@ -184,7 +184,7 @@ module Nonnative
           service_config.name = loaded_service.name
           service_config.host = loaded_service.host if loaded_service.host
           service_config.timeout = loaded_service.timeout if loaded_service.timeout
-          service_config.readiness = loaded_service.readiness if loaded_service.readiness
+          service_config.readiness = loaded_service.readiness
           assign_service_port(service_config, loaded_service)
 
           assign_proxy(service_config, loaded_service.proxy)

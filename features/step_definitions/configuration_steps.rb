@@ -242,6 +242,10 @@ Given('I load a temporary configuration with omitted hosts') do
   YAML
 end
 
+Given('I load a temporary configuration containing {string}') do |document|
+  load_temporary_configuration(document)
+end
+
 When('I attempt to load a temporary configuration with a process proxy') do
   capture_result(:@configuration_result, :@configuration_error) do
     load_temporary_configuration(<<~YAML)
@@ -302,6 +306,16 @@ When('I attempt to load a temporary configuration with server readiness') do
           readiness:
             port: 12427
             path: /test/readyz
+    YAML
+  end
+end
+
+When('I attempt to load a temporary configuration with service readiness set to false') do
+  capture_result(:@configuration_result, :@configuration_error) do
+    load_temporary_configuration(<<~YAML)
+      services:
+        - name: service_1
+          readiness: false
     YAML
   end
 end
@@ -467,6 +481,17 @@ When('I attempt to load a temporary configuration with map process readiness') d
   end
 end
 
+When('I attempt to load a temporary configuration with process readiness set to false') do
+  capture_result(:@configuration_result, :@configuration_error) do
+    load_temporary_configuration(<<~YAML)
+      processes:
+        - name: ready_process
+          command: features/support/bin/start 12_426
+          readiness: false
+    YAML
+  end
+end
+
 When('I attempt to load a temporary configuration with process readiness kind {string}') do |kind|
   capture_result(:@configuration_result, :@configuration_error) do
     load_temporary_configuration(<<~YAML)
@@ -617,6 +642,12 @@ end
 Then('the configuration should contain {int} service entry and {int} process entries') do |services, processes|
   expect(Nonnative.configuration.services.size).to eq(services)
   expect(Nonnative.configuration.processes.size).to eq(processes)
+end
+
+Then('the configuration should have no runners') do
+  expect(Nonnative.configuration.processes).to be_empty
+  expect(Nonnative.configuration.servers).to be_empty
+  expect(Nonnative.configuration.services).to be_empty
 end
 
 Then('the configured service {string} should use host {string} and port {int}') do |name, host, port|

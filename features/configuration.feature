@@ -33,6 +33,10 @@ Feature: Configuration loading
     When I attempt to load a temporary configuration with map process readiness
     Then loading the configuration should fail with an argument error containing "Process readiness must be a list of checks"
 
+  Scenario: YAML rejects false as process readiness
+    When I attempt to load a temporary configuration with process readiness set to false
+    Then loading the configuration should fail with an argument error containing "Process readiness must be a list of checks"
+
   Scenario Outline: YAML rejects incomplete process HTTP readiness
     When I attempt to load a temporary configuration with process HTTP readiness missing "<field>"
     Then loading the configuration should fail with an argument error containing "Process readiness requires '<field>'"
@@ -104,6 +108,10 @@ Feature: Configuration loading
     When I attempt to load a temporary configuration with server readiness
     Then loading the configuration should fail with an argument error containing "servers do not support 'readiness'"
 
+  Scenario: YAML rejects false as service readiness
+    When I attempt to load a temporary configuration with service readiness set to false
+    Then loading the configuration should fail with an argument error containing "Service readiness must be a list of checks"
+
   Scenario Outline: YAML rejects incomplete service TCP readiness
     When I attempt to load a temporary configuration with service TCP readiness missing "<field>"
     Then loading the configuration should fail with an argument error containing "Service readiness requires '<field>'"
@@ -155,4 +163,14 @@ Feature: Configuration loading
     Examples:
       | kind         | message                     |
       | scalar root  | must contain a YAML mapping |
+      | false root   | must contain a YAML mapping |
       | syntax error | YAML syntax error occurred  |
+
+  Scenario Outline: YAML treats empty and null documents as empty configurations
+    Given I load a temporary configuration containing "<document>"
+    Then the configuration should have no runners
+
+    Examples:
+      | document |
+      |          |
+      | null     |
