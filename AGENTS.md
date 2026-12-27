@@ -4,16 +4,11 @@
 
 Use `bin/AGENTS.md` for shared skills and cross-repository defaults.
 
-`nonnative` is a Ruby gem for end-to-end testing systems implemented in other
-languages. It starts processes, in-process servers, and proxy-only services,
-waits on TCP readiness/shutdown, and can place fault-injection proxies in front
-of dependencies.
+`nonnative` is a Ruby gem for end-to-end testing systems implemented in other languages. It starts processes, in-process servers, and proxy-only services, waits on TCP readiness/shutdown, and can place fault-injection proxies in front of dependencies.
 
 ## Accepted design
 
-Read the [accepted-design index](docs/agents/accepted-design.md) and the relevant
-area files before proposing a change or recording a finding or audit entry.
-Apply each decision within its documented scope.
+Read the [accepted-design index](docs/agents/accepted-design.md) and the relevant area files before proposing a change or recording a finding or audit entry. Apply each decision within its documented scope.
 
 ## Map And Commands
 
@@ -34,12 +29,9 @@ Apply each decision within its documented scope.
 
 Public entry point: `lib/nonnative.rb`.
 
-Main API: `configure`, `start`, `stop`, `clear`, `reset`, `pool`,
-`go_argv`, `go_command`, `token`.
+Main API: `configure`, `start`, `stop`, `clear`, `reset`, `pool`, `go_argv`, `go_command`, `token`.
 
-Configuration is `Nonnative::Configuration`, built with
-`config.process`, `config.server`, `config.service`, or
-`config.load_file(...)`.
+Configuration is `Nonnative::Configuration`, built with `config.process`, `config.server`, `config.service`, or `config.load_file(...)`.
 
 Runners:
 
@@ -47,21 +39,13 @@ Runners:
 - `Nonnative::Server`: in-process Ruby server thread
 - `Nonnative::Service`: proxy lifecycle for an externally managed dependency
 
-`Nonnative::Pool` handles services first, then servers, then processes, and stops
-in reverse order. See [lifecycle decisions](docs/agents/accepted-design/lifecycle.md)
-for service and process readiness.
+`Nonnative::Pool` handles services first, then servers, then processes, and stops in reverse order. See [lifecycle decisions](docs/agents/accepted-design/lifecycle.md) for service and process readiness.
 
-Token generation: `Nonnative.token(kind:, issuer:, key:, private_key:, expiration:)`
-returns a `Nonnative::Token` whose `generate(aud:, sub:)` produces a signed token for
-authenticating against services under test; it feeds `Nonnative::Header.auth_bearer`.
-The only supported kind is `jwt` (EdDSA, `kid` header). It is Ed25519,
-generation-only, and takes a PKCS#8 PEM key.
-`Nonnative::Token.http_audience` / `grpc_audience` build the endpoint-scoped `aud`.
+Token generation: `Nonnative.token(kind:, issuer:, key:, private_key:, expiration:)` returns a `Nonnative::Token` whose `generate(aud:, sub:)` produces a signed token for authenticating against services under test; it feeds `Nonnative::Header.auth_bearer`. The only supported kind is `jwt` (EdDSA, `kid` header). It is Ed25519, generation-only, and takes a PKCS#8 PEM key. `Nonnative::Token.http_audience` / `grpc_audience` build the endpoint-scoped `aud`.
 
 ## Cucumber Surface
 
-`lib/nonnative/cucumber.rb` is public compatibility surface. Do not remove or
-rename hooks/step text unless the user explicitly requests a breaking change.
+`lib/nonnative/cucumber.rb` is public compatibility surface. Do not remove or rename hooks/step text unless the user explicitly requests a breaking change.
 
 Lifecycle tags:
 
@@ -70,14 +54,9 @@ Lifecycle tags:
 - `@clear`: call `Nonnative.clear` before scenario
 - `@reset`: reset proxies after scenario
 
-Suite taxonomy tags: `@acceptance`, `@contract`, `@proxy`, `@config`,
-`@service`, `@benchmark`, `@slow`. `make features` excludes `@benchmark`;
-`make benchmarks` runs only `@benchmark`.
+Suite taxonomy tags: `@acceptance`, `@contract`, `@proxy`, `@config`, `@service`, `@benchmark`, `@slow`. `make features` excludes `@benchmark`; `make benchmarks` runs only `@benchmark`.
 
-`Nonnative.clear` clears configuration, logger, observability client, and pool.
-`require 'nonnative'` loads Cucumber integration lazily and is safe outside a
-booted Cucumber runtime. For start-once-per-test-run, use
-`require 'nonnative/startup'`.
+`Nonnative.clear` clears configuration, logger, observability client, and pool. `require 'nonnative'` loads Cucumber integration lazily and is safe outside a booted Cucumber runtime. For start-once-per-test-run, use `require 'nonnative/startup'`.
 
 ## Proxy And Config Gotchas
 
@@ -87,8 +66,7 @@ Proxy wiring is the easiest mistake:
 - For `fault_injection`, nested `proxy.host` / `proxy.port` are the upstream target
 - Clients connect to runner `host` / `port` when a proxy is enabled
 
-Proxy kinds: `none`, `fault_injection`.
-Fault-injection states: `none`, `close_all`, `delay`, `invalid_data`.
+Proxy kinds: `none`, `fault_injection`. Fault-injection states: `none`, `close_all`, `delay`, `invalid_data`.
 
 Config rules:
 

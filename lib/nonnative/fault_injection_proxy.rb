@@ -52,8 +52,7 @@ module Nonnative
   # @see Nonnative::Proxy
   # @see Nonnative::SocketPairFactory
   class FaultInjectionProxy < Nonnative::Proxy
-    # Used both to flush the accept-queue barrier and as the aggregate deadline for draining active
-    # worker threads during stop.
+    # Shared deadline for draining workers on stop or state change, also used for the accept-queue barrier.
     STOP_DRAIN_TIMEOUT = 1
 
     class Connection
@@ -328,7 +327,7 @@ module Nonnative
         @state = state
       end
 
-      close_connections
+      drain_workers(close_connections)
       wait
     end
 

@@ -47,20 +47,14 @@ git submodule sync && git submodule update --init
 make help
 ```
 
-Use `make dep` before local validation when dependencies are missing. The CI-parity checks are
-`make lint`, `make sec`, `make features`, and `make benchmarks`.
+Use `make dep` before local validation when dependencies are missing. The CI-parity checks are `make lint`, `make sec`, `make features`, and `make benchmarks`.
 
 ## 🚀 Usage
 
-Nonnative is configured via `Nonnative.configure` (programmatic) or `config.load_file(...)` (YAML).
-YAML configuration is loaded as data only: ERB is not evaluated and arbitrary Ruby objects are not
-deserialized.
+Nonnative is configured via `Nonnative.configure` (programmatic) or `config.load_file(...)` (YAML). YAML configuration is loaded as data only: ERB is not evaluated and arbitrary Ruby objects are not deserialized.
 
 > [!CAUTION]
-> Treat YAML configuration as plain data. ERB is not evaluated, `${VAR}` values are not expanded,
-> and arbitrary Ruby object tags are rejected. Unknown structural keys may be ignored, although YAML
-> syntax, object safety, and supported value shapes are still validated. Keep values that vary by
-> environment in programmatic Ruby configuration, where Ruby's `ENV` is available.
+> Treat YAML configuration as plain data. ERB is not evaluated, `${VAR}` values are not expanded, and arbitrary Ruby object tags are rejected. Unknown structural keys may be ignored, although YAML syntax, object safety, and supported value shapes are still validated. Keep values that vary by environment in programmatic Ruby configuration, where Ruby's `ENV` is available.
 
 High-level configuration fields:
 - `version`: configuration version (example: `"1.0"`).
@@ -77,29 +71,21 @@ Common runner fields:
 
 Process/server fields:
 - `ports`: client-facing ports. These are also used for readiness/shutdown port checks.
-- `timeout`: max time (seconds) for each readiness/shutdown check. For processes, the same value also
-  bounds optional HTTP/gRPC probes and graceful child exit after the stop signal. For servers, it
-  also bounds worker-thread cleanup after the stop hook returns. Defaults to `1.0`. A value of `0`
-  fails immediately; setting it to `nil` programmatically does the same.
+- `timeout`: max time (seconds) for each readiness/shutdown check. For processes, the same value also bounds optional HTTP/gRPC probes and graceful child exit after the stop signal. For servers, it also bounds worker-thread cleanup after the stop hook returns. Defaults to `1.0`. A value of `0` fails immediately; setting it to `nil` programmatically does the same.
 - `wait`: small sleep (seconds) between lifecycle steps.
 - `log`: per-runner log file used by process output redirection or server implementations.
 
 Process-only fields:
-- `readiness`: optional list of startup readiness checks. Supported kinds are `http` and `grpc`.
-  HTTP checks require explicit `port` and path-only `path`. gRPC checks require explicit `port` and
-  health `service`.
+- `readiness`: optional list of startup readiness checks. Supported kinds are `http` and `grpc`. HTTP checks require explicit `port` and path-only `path`. gRPC checks require explicit `port` and health `service`.
 
 Service fields:
 - `port`: client-facing service port.
-- `timeout`: max time (seconds) for opt-in service readiness checks. Defaults to `1.0`. A value of
-  `0` fails immediately; setting it to `nil` programmatically does the same.
-- `readiness`: optional list of startup readiness checks. Supported kind is `tcp`, which requires
-  explicit `host` and `port`.
+- `timeout`: max time (seconds) for opt-in service readiness checks. Defaults to `1.0`. A value of `0` fails immediately; setting it to `nil` programmatically does the same.
+- `readiness`: optional list of startup readiness checks. Supported kind is `tcp`, which requires explicit `host` and `port`.
 
 Nonnative readiness and shutdown checks are TCP port checks by default. Configure process/server ports that are dedicated to the test run; if another process is already listening on the same endpoint, results are undefined. Processes can also opt into HTTP and gRPC readiness checks that run after TCP readiness succeeds. HTTP readiness sends a plain HTTP `GET` without configurable request headers and is ready only when the final response is 2xx. gRPC readiness uses the standard health `Check` over an insecure channel and is ready only for `SERVING`. Services do not get automatic TCP readiness/shutdown checks, but can opt into TCP startup readiness for externally managed dependencies. HTTP readiness paths must be path-only values, such as `/test/readyz`; absolute URLs and scheme-relative URLs are rejected.
 
-Process readiness checks retry up to the configured timeout. If the child exits, Nonnative stops
-retrying after the active probe finishes and reports the exit status or signal in the startup error.
+Process readiness checks retry up to the configured timeout. If the child exits, Nonnative stops retrying after the active probe finishes and reports the exit status or signal in the startup error.
 
 > [!WARNING]
 > TCP readiness and shutdown checks only prove that a TCP port opened or closed. HTTP and gRPC readiness are process-only. Service readiness is TCP-only and should target the dependency endpoint that must be reachable before managed servers/processes start.
@@ -118,19 +104,12 @@ Nonnative.start
 Nonnative.stop
 ```
 
-`Nonnative.start` runs ordered tiers: service lifecycle calls and optional readiness checks complete,
-then server lifecycle and readiness checks complete, then process lifecycle and readiness checks run.
-A failed service lifecycle call or readiness check prevents later tiers; other collected startup errors
-trigger rollback after the attempted tiers finish. `Nonnative.stop` reverses the tiers: processes, servers, then
-services. Model dependencies in that direction; a managed server can satisfy a process dependency,
-but a server cannot wait on a managed process. Startup failures raise `Nonnative::StartError`, and
-shutdown failures raise `Nonnative::StopError`.
+`Nonnative.start` runs ordered tiers: service lifecycle calls and optional readiness checks complete, then server lifecycle and readiness checks complete, then process lifecycle and readiness checks run. A failed service lifecycle call or readiness check prevents later tiers; other collected startup errors trigger rollback after the attempted tiers finish. `Nonnative.stop` reverses the tiers: processes, servers, then services. Model dependencies in that direction; a managed server can satisfy a process dependency, but a server cannot wait on a managed process. Startup failures raise `Nonnative::StartError`, and shutdown failures raise `Nonnative::StopError`.
+
+To restart HTTP or gRPC servers with the same configuration, call `Nonnative.stop` followed by `Nonnative.start`.
 
 > [!WARNING]
-> `Nonnative.clear` forgets the current pool; it does not stop live processes, server threads, or
-> proxies. To reuse the same Ruby process, call `Nonnative.stop`, then `Nonnative.clear`, configure
-> the next system, and call `Nonnative.start`. `clear` also clears the memoized configuration,
-> logger, and observability client.
+> `Nonnative.clear` discards the pool, configuration, logger, and observability client without stopping live processes, server threads, or proxies. To switch configurations in the same Ruby process, call `Nonnative.stop`, then `Nonnative.clear`. Configure the next system before calling `Nonnative.start`.
 
 ### 🧩 Test framework setup
 
@@ -184,17 +163,9 @@ response = Nonnative.observability.health(
 expect(response.code).to eq(200)
 ```
 
-All HTTP statuses return a `Nonnative::HTTPResponse` with an integer `.code`, a string `.body`, and
-symbol-keyed `.headers`. A supplied `read_timeout` bounds the whole request, including redirects.
-Timeouts raise `Timeout::Error` or a subclass. Other network errors propagate to the caller.
+All HTTP statuses return a `Nonnative::HTTPResponse` with an integer `.code`, a string `.body`, and symbol-keyed `.headers`. A supplied `read_timeout` bounds the whole request, including redirects. Timeouts raise `Timeout::Error` or a subclass. Other network errors propagate to the caller.
 
-When upgrading from 3.x, read the response body through `.body` and update exception handling to use
-Ruby timeout or connection errors. Subclasses of `Nonnative::HTTPClient` can use the protected verb
-helpers or `request` in place of `resource`, for example `request(:get, 'healthz', read_timeout: 2)`.
-Credentials in the base URL supply Basic authentication. An explicit `Authorization` header takes precedence.
-The response header map omits wire names containing literal underscores so each key identifies one header.
-Pass encoded string bodies and use the options documented
-on [the HTTP client](lib/nonnative/http_client.rb). Set `max_redirects: 0` to inspect the original response.
+When upgrading from 3.x, read the response body through `.body` and update exception handling to use Ruby timeout or connection errors. Subclasses of `Nonnative::HTTPClient` can use the protected verb helpers or `request` in place of `resource`, for example `request(:get, 'healthz', read_timeout: 2)`. Credentials in the base URL supply Basic authentication. An explicit `Authorization` header takes precedence. The response header map omits wire names containing literal underscores so each key identifies one header. Pass encoded string bodies and use the options documented on [the HTTP client](lib/nonnative/http_client.rb). Set `max_redirects: 0` to inspect the original response.
 
 `Nonnative.grpc_health` is a helper for the standard gRPC health checking protocol:
 
@@ -209,9 +180,7 @@ health = Nonnative.grpc_health(
 expect(health.serving?).to eq(true)
 ```
 
-The helper always uses an insecure plaintext gRPC channel. Pass `service: ''` or `nil` to check the
-overall server. `check` returns the full `HealthCheckResponse` and propagates gRPC failures, while
-`serving?` returns `false` for any non-`SERVING` status or gRPC failure.
+The helper always uses an insecure plaintext gRPC channel. Pass `service: ''` or `nil` to check the overall server. `check` returns the full `HealthCheckResponse` and propagates gRPC failures, while `serving?` returns `false` for any non-`SERVING` status or gRPC failure.
 
 ### 🔑 Tokens
 
@@ -274,20 +243,11 @@ Requiring `nonnative` is enough; the Cucumber hooks and step definitions are ins
 
 The shipped steps are compatibility surface for downstream suites:
 
-- `When I start the system` starts immediately. For expected failures, pair
-  `When I attempt to start the system` with `Then starting the system should raise an error`, or use
-  the equivalent stop steps.
-- `Then I should see {string} as healthy` expects the configured health endpoint to return `200` and
-  a body containing neither the supplied service name nor `service unavailable`; `unhealthy` expects
-  `503` and a body identifying the service or `service unavailable`.
-- `Then the process {string} should consume less than {string} of memory` accepts values such as
-  `25mb` for a started process.
-- The two log steps search either a configured process log or an explicit file path for the requested
-  text: `Then I should see a log entry of {string} for process {string}` and
-  `Then I should see a log entry of {string} in the file {string}`.
-- `Given I set the proxy for service {string} to {string}` accepts `close_all`, `reset_peer`, `delay`,
-  `timeout`, `invalid_data`, `bandwidth`, `limit_data`, `slicer`, `flaky`, or `reset`; the reset action
-  step is `Then I should reset the proxy for service {string}`.
+- `When I start the system` starts immediately. For expected failures, pair `When I attempt to start the system` with `Then starting the system should raise an error`, or use the equivalent stop steps.
+- `Then I should see {string} as healthy` expects the configured health endpoint to return `200` and a body containing neither the supplied service name nor `service unavailable`; `unhealthy` expects `503` and a body identifying the service or `service unavailable`.
+- `Then the process {string} should consume less than {string} of memory` accepts values such as `25mb` for a started process.
+- The two log steps search either a configured process log or an explicit file path for the requested text: `Then I should see a log entry of {string} for process {string}` and `Then I should see a log entry of {string} in the file {string}`.
+- `Given I set the proxy for service {string} to {string}` accepts `close_all`, `reset_peer`, `delay`, `timeout`, `invalid_data`, `bandwidth`, `limit_data`, `slicer`, `flaky`, or `reset`; the reset action step is `Then I should reset the proxy for service {string}`.
 
 ```cucumber
 @manual
@@ -298,17 +258,12 @@ Scenario: startup is expected to fail
 
 ### ⚙️ Processes
 
-A process is some sort of command that you would run locally.
-Programmatic `p.command` values must be callables that return a shell string or an argv array. YAML `command` values can be scalars or lists and are wrapped internally. String commands preserve legacy shell semantics, while argv arrays avoid shell interpretation and are preferred for new configuration.
+A process is some sort of command that you would run locally. Programmatic `p.command` values must be callables that return a shell string or an argv array. YAML `command` values can be scalars or lists and are wrapped internally. String commands preserve legacy shell semantics, while argv arrays avoid shell interpretation and are preferred for new configuration.
 
 > [!TIP]
 > Prefer argv arrays for new process commands. Use shell strings only when you intentionally need shell parsing, expansion, or redirection.
 
-Managed processes inherit the Ruby parent's working directory and environment; loading YAML from a
-different directory does not change the child working directory. Relative command, config, log, and
-generated-output paths resolve from that inherited directory. Configured `environment` values are
-stringified and override variables with the same names while preserving the rest of the parent
-environment.
+Managed processes inherit the Ruby parent's working directory and environment; loading YAML from a different directory does not change the child working directory. Relative command, config, log, and generated-output paths resolve from that inherited directory. Configured `environment` values are stringified and override variables with the same names while preserving the rest of the parent environment.
 
 Set it up programmatically:
 
@@ -399,9 +354,7 @@ Nonnative.configure do |config|
 end
 ```
 
-On stop, Nonnative sends the configured signal (`INT` by default) and waits up to `timeout` for the
-child to exit. If it remains alive, Nonnative sends `KILL` and reports the stop as unsuccessful, so
-`Nonnative.stop` raises `Nonnative::StopError` even if the configured shutdown ports close.
+On stop, Nonnative sends the configured signal (`INT` by default) and waits up to `timeout` for the child to exit. If it remains alive, Nonnative sends `KILL` and reports the stop as unsuccessful, so `Nonnative.stop` raises `Nonnative::StopError` even if the configured shutdown ports close.
 
 With cucumber you can also verify how much memory is used by the process:
 
@@ -445,12 +398,7 @@ module Nonnative
 end
 ```
 
-Rollback calls `perform_stop` for every successfully constructed server, even when a later
-constructor fails before any server thread starts. Keep `perform_stop` safe in that state and use it
-to release resources acquired during initialization. After `perform_stop` requests shutdown,
-Nonnative waits up to the server `timeout` for the owned thread to finish. A thread that exceeds the
-timeout is terminated and causes `Nonnative.stop` to raise `Nonnative::StopError`; the server can
-still be started again afterward.
+Rollback calls `perform_stop` for every successfully constructed server, even when a later constructor fails before any server thread starts. Keep `perform_stop` safe in that state and use it to release resources acquired during initialization. After `perform_stop` requests shutdown, Nonnative waits up to the server `timeout` for the owned thread to finish. A thread that exceeds the timeout is terminated and causes `Nonnative.stop` to raise `Nonnative::StopError`; the server can still be started again afterward.
 
 Set it up programmatically:
 
@@ -537,9 +485,7 @@ module Nonnative
 end
 ```
 
-To run multiple Rack services on one managed port, pass a non-empty `Rack::URLMap` mount map. Keys
-can be path prefixes beginning with `/` or host-qualified URLs; the mounted application receives the
-remaining `PATH_INFO`:
+To run multiple Rack services on one managed port, pass a non-empty `Rack::URLMap` mount map. Keys can be path prefixes beginning with `/` or host-qualified URLs; the mounted application receives the remaining `PATH_INFO`:
 
 ```ruby
 module Nonnative
@@ -559,8 +505,7 @@ module Nonnative
 end
 ```
 
-The existing single-service form remains supported. Nonnative converts a mount map to a
-`Rack::URLMap` and keeps one server lifecycle and port. An empty mount map raises `ArgumentError`.
+The existing single-service form remains supported. Nonnative converts a mount map to a `Rack::URLMap` and keeps one server lifecycle and port. An empty mount map raises `ArgumentError`.
 
 Set it up programmatically:
 
@@ -614,13 +559,7 @@ end
 
 The system allows you to define an in-process HTTP forward proxy server for external systems, e.g. `api.github.com`. This is a server implementation, not a fault-injection service proxy.
 
-The upstream scheme defaults to HTTPS on the scheme's default port; pass `scheme:`/`port:` to
-`Nonnative::HTTPProxyServer.new` to target an `http://` upstream or a non-default port. The whole
-upstream call defaults to a one-second bound, including same-origin redirects. Pass
-`upstream_timeout:` to tune it for a slow dependency. The
-proxy forwards the request path and query for `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, and
-`OPTIONS`, while removing proxy credentials, `Host`, `Accept-Encoding`, request framing,
-hop-by-hop headers, and headers nominated by `Connection` before the upstream request.
+The upstream scheme defaults to HTTPS on the scheme's default port; pass `scheme:`/`port:` to `Nonnative::HTTPProxyServer.new` to target an `http://` upstream or a non-default port. The whole upstream call defaults to a one-second bound, including same-origin redirects. Pass `upstream_timeout:` to tune it for a slow dependency. The proxy forwards the request path and query for `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, and `OPTIONS`, while removing proxy credentials, `Host`, `Accept-Encoding`, request framing, hop-by-hop headers, and headers nominated by `Connection` before the upstream request.
 
 The proxy preserves the upstream status, body, and safe end-to-end response headers such as `Content-Type`, `ETag`, and application-specific metadata. It removes hop-by-hop, connection-nominated, proxy-authentication, and framing headers; `Set-Cookie`, `Location`, and `Content-Encoding` are not forwarded.
 
@@ -714,8 +653,7 @@ module Nonnative
 end
 ```
 
-To serve multiple gRPC services on one managed port, pass a non-empty array of handler classes or
-instances:
+To serve multiple gRPC services on one managed port, pass a non-empty array of handler classes or instances:
 
 ```ruby
 module Nonnative
@@ -735,8 +673,7 @@ module Nonnative
 end
 ```
 
-The existing single-handler form remains supported. Nonnative registers each handler before the
-server starts, so application and standard health handlers can share one lifecycle and endpoint.
+The existing single-handler form remains supported. Nonnative registers each handler before the server starts, so application and standard health handlers can share one lifecycle and endpoint.
 
 Set it up programmatically:
 
@@ -776,8 +713,7 @@ servers:
     log: grpc_server_1.log
 ```
 
-The `grpc` gem uses a global logger, so per-server gRPC log files are not independent. The first
-initialized gRPC server sets the logger used by later gRPC servers in the same Ruby process.
+The `grpc` gem uses a global logger, so per-server gRPC log files are not independent. The first initialized gRPC server sets the logger used by later gRPC servers in the same Ruby process.
 
 Then load the file with:
 
@@ -887,11 +823,9 @@ Nonnative.configure do |config|
 end
 ```
 
-Custom proxies must accept the service configuration and implement `start`, `stop`, and `reset`;
-Nonnative invokes those methods during service lifecycle and pool reset.
+Custom proxies must accept the service configuration and implement `start`, `stop`, and `reset`; Nonnative invokes those methods during service lifecycle and pool reset.
 
-Only services support proxies. For `fault_injection`, keep the service `host`/`port` as the client-facing proxy endpoint and use nested `proxy.host`/`proxy.port` for the upstream target behind the proxy.
-When service readiness is configured for a proxied dependency, set the readiness `host`/`port` to the upstream dependency, not the client-facing proxy listener.
+Only services support proxies. For `fault_injection`, keep the service `host`/`port` as the client-facing proxy endpoint and use nested `proxy.host`/`proxy.port` for the upstream target behind the proxy. When service readiness is configured for a proxied dependency, set the readiness `host`/`port` to the upstream dependency, not the client-facing proxy listener.
 
 ##### 🧩 Service Proxies
 
@@ -963,8 +897,7 @@ Clients connect to the service `host`/`port`, while the proxy forwards traffic t
 ###### 🧩 Fault Injection Services
 
 > [!WARNING]
-> Every proxy state change closes active client connections so that new connections observe the new
-> state. Apply the state before connecting, and reconnect after changing or resetting it.
+> Every proxy state change closes active client connections. The proxy gives their workers up to one second in total to finish before applying the configured `wait`. Apply the state before connecting, and reconnect after changing or resetting it.
 
 Set the proxy state programmatically:
 
@@ -1012,10 +945,7 @@ YAML `go:` configuration is for Go test binaries compiled with `go test -c`. It 
 > [!IMPORTANT]
 > If `tools` is omitted or empty, Nonnative enables all Go tools: `prof`, `trace`, and `cover`. Provide a subset, such as `tools: [cover]`, to limit the generated `-test.*` flags.
 
-Create the configured `output` directory before starting Nonnative; the helper does not create it and
-the Go test binary must be able to write there. Artifact names include the executable basename
-without its extension, the command, and a random four-character suffix, for example
-`reports/your_binary-sub_command-Ab12-cpu.prof`.
+Create the configured `output` directory before starting Nonnative; the helper does not create it and the Go test binary must be able to write there. Artifact names include the executable basename without its extension, the command, and a random four-character suffix, for example `reports/your_binary-sub_command-Ab12-cpu.prof`.
 
 To get this to work you will need to create a `main_test.go` file with these contents:
 

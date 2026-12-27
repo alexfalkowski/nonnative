@@ -76,7 +76,7 @@ Given('I configure the system programmatically with services with a zero respons
   end
 end
 
-Given('I configure the system programmatically with services with a response slicer') do
+Given('I configure a service with a {float} second delay between response slices') do |delay|
   configure_with_defaults do |config|
     add_service(
       config,
@@ -84,7 +84,7 @@ Given('I configure the system programmatically with services with a response sli
       host: '127.0.0.1',
       port: 20_006,
       proxy: { kind: 'fault_injection', host: '127.0.0.1', port: 30_000, log: 'test/reports/proxy_service_1.log', wait: 0.1,
-               options: { slice_size: 1, slice_delay: 0.02 } }
+               options: { slice_size: 1, slice_delay: delay } }
     )
   end
 end
@@ -221,6 +221,21 @@ Given('I configure the system through configuration with services') do
   load_configuration('features/configs/services.yml')
 end
 
+Given('the stopped service has released its proxy log descriptor') do
+  expect(open_file_descriptor_count).to eq(@running_proxy_descriptor_count - 2)
+end
+
+When('I reset the proxy for service {string} after the first response slice') do |name|
+  service = configured_service(name)
+  @slice_delay = service.proxy.options[:slice_delay]
+  TCPSocket.open(service.host, service.port) do |socket|
+    socket.puts('ab')
+    expect(Timeout.timeout(2) { socket.read(1) }).to eq('a')
+    Nonnative.reset
+    expect(Timeout.timeout(2) { socket.read(1) }).to be_nil
+  end
+end
+
 When('I connect to the service') do
   @service = Nonnative::Features::TCPClient.new('localhost', configured_service('service_1').port).connect
 end
@@ -244,6 +259,10 @@ When('I stop the retained service runner {string}') do |name|
   @retained_service_runner.stop
   @retained_proxy_log = configured_service(name).proxy.log
   File.truncate(@retained_proxy_log, 0)
+end
+
+When('I restart the retained service runner') do
+  @retained_service_runner.start
 end
 
 When('I stop the service runner {string} while clients connect') do |name|
@@ -358,12 +377,11 @@ Then('stopping the service runner should succeed') do
   expect(@stop_error).to be_nil
 end
 
-Then('stopping the retained service runner should release its proxy log descriptor') do
+Then('the proxy log should stay closed and unchanged past the next slice') do
   expect(open_file_descriptor_count).to eq(@running_proxy_descriptor_count - 2)
-end
-
-When('I restart the retained service runner') do
-  @retained_service_runner.start
+  sleep @slice_delay
+  expect(File.size(@retained_proxy_log)).to eq(0)
+  expect(open_file_descriptor_count).to eq(@running_proxy_descriptor_count - 2)
 end
 
 Then('the service readiness process side effect should not happen') do
@@ -382,7 +400,5 @@ Then('I should have a successful connection') do
 end
 
 Then('the restarted service proxy should log the handled connection') do
-  lines = Nonnative.log_lines(@retained_proxy_log, ->(line) { line.include?('handled connection') })
-
-  expect(lines).not_to be_empty
+  wait_for { Nonnative.log_lines(@retained_proxy_log, ->(line) { line.include?('handled connection') }) }.not_to be_empty
 end

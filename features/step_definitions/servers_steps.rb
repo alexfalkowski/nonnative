@@ -120,8 +120,11 @@ When('I send a message with the HTTP client to the servers') do
   end
 end
 
-When('I send a mounted message with the HTTP client to the server') do
-  @responses = [http_client_for_server('http_server_1').mounted_get]
+When('I request the root and mounted routes before and after a restart') do
+  @responses = run_server_twice do
+    client = http_client_for_server('http_server_1')
+    [client.hello_get, client.mounted_get]
+  end
 end
 
 When('I request a response with quoted Content-Type parameters') do
@@ -136,7 +139,7 @@ When('I follow a redirect with the URL credentials') do
   @response = @http_client.fetch('auth-redirect', timeout: 1)
 end
 
-When('I follow the same redirect with an explicit bearer token') do
+When('I follow a redirect with an explicit bearer token') do
   @response = @http_client.fetch('auth-redirect', timeout: 1, headers: Nonnative::Header.auth_bearer('test-token'))
 end
 
@@ -152,18 +155,19 @@ When('I post {string} with {string} set to {string} to an endpoint that returns 
   @response = http_client_for_server('http_server_1').post_for_redirect(body, headers: { header => value })
 end
 
-When('I send a root message with the HTTP client to the server') do
-  @responses = [http_client_for_server('http_server_1').hello_get]
-end
-
 When('I send a message with the gRPC client to the servers') do
   @responses = %w[grpc_server_1 grpc_server_2].map do |name|
     grpc_client_for_server(name).say_hello(greeter_request)
   end
 end
 
-When('I send a message with the gRPC client to the server') do
-  @responses = [grpc_client_for_server('grpc_server_1').say_hello(greeter_request)]
+When('I request a greeting and check the health of {string} before and after a restart') do |service|
+  server = configured_server('grpc_server_1')
+  @responses = run_server_twice do
+    greeting = grpc_client_for_server(server.name, timeout: 1).say_hello(greeter_request)
+    health = Nonnative.grpc_health(host: server.host, port: server.port, service: service)
+    [greeting.message, health.check.status]
+  end
 end
 
 When('I send a {string} request') do |name|
@@ -221,7 +225,7 @@ When('I request a same-origin redirect with the HTTP client') do
   @responses = [http_client_for_server('http_server_1').fetch('redirect', timeout: 1)]
 end
 
-When('I request the same redirect without following it') do
+When('I request a same-origin redirect with a limit of zero') do
   @response = http_client_for_server('http_server_1').fetch('redirect', timeout: 1, max_redirects: 0)
 end
 
@@ -289,12 +293,24 @@ When('I request health from the unresponsive health server with a {float} second
   @elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
 end
 
-When('I send a HEAD message with the HTTP client to the server') do
+When('I request the greeting using HEAD') do
   @response = http_client_for_server('http_server_1').hello_head
 end
 
-When('I send an OPTIONS message with the HTTP client to the server') do
+When('I request the greeting using OPTIONS') do
   @response = http_client_for_server('http_server_1').hello_options
+end
+
+Then('both runs should return {string} at the root and {string} at the mount') do |root, mounted|
+  expect(@responses.size).to eq(2)
+  @responses.each do |responses|
+    expect(responses.map(&:code)).to eq([200, 200])
+    expect(responses.map(&:body)).to eq([root.to_json, mounted.to_json])
+  end
+end
+
+Then('both runs should greet me with {string} and report serving') do |message|
+  expect(@responses).to eq([[message, :SERVING], [message, :SERVING]])
 end
 
 Then('I should receive an HTTP {string} response') do |response|

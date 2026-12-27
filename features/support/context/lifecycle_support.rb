@@ -4,6 +4,15 @@ module Nonnative
   module Features
     module Context
       module LifecycleSupport
+        def run_server_twice
+          Array.new(2) do
+            Nonnative.start
+            yield
+          ensure
+            Nonnative.stop
+          end
+        end
+
         def build_pool(services: [], servers: [], processes: [])
           Nonnative::Features::SeededPool.new(Nonnative::Configuration.new, services:, servers:, processes:)
         end

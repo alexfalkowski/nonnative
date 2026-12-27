@@ -80,7 +80,7 @@ Feature: Service proxies
     Then I should receive a connection error from the service
 
   @reset
-  Scenario: A reset service proxy resets client connections
+  Scenario: The proxy resets incoming TCP connections
     Given I configure the system programmatically with services
     And I start the system
     And I set the proxy for service 'service_1' to 'reset_peer'
@@ -94,11 +94,19 @@ Feature: Service proxies
     When I stop the service runner "service_1" while clients connect
     Then stopping the service runner should succeed
 
-  Scenario: Stopped service proxies release log descriptors and restart
+  Scenario: A proxy reset between response slices leaves the log closed after stop
+    Given I configure a service with a 1.5 second delay between response slices
+    And I start the system
+    And I set the proxy for service 'service_1' to 'slicer'
+    When I reset the proxy for service "service_1" after the first response slice
+    And I stop the retained service runner "service_1"
+    Then the proxy log should stay closed and unchanged past the next slice
+
+  Scenario: A service proxy logs new connections after restart
     Given I configure the system programmatically with services
     And I start the system
-    When I stop the retained service runner "service_1"
-    Then stopping the retained service runner should release its proxy log descriptor
+    And I stop the retained service runner "service_1"
+    And the stopped service has released its proxy log descriptor
     When I restart the retained service runner
     And I connect to the service
     And I send "test" to the service and close the write side
@@ -197,7 +205,7 @@ Feature: Service proxies
 
   @reset
   Scenario: A sliced service proxy fragments the response
-    Given I configure the system programmatically with services with a response slicer
+    Given I configure a service with a 0.02 second delay between response slices
     And I start the system
     And I set the proxy for service 'service_1' to 'slicer'
     When I connect to the service

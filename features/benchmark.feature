@@ -15,7 +15,7 @@ Feature: Benchmark
     Then stopping the system should happen within an adequate time
 
   @manual
-  Scenario: Start nonnative with a long start up time server will error
+  Scenario: Startup fails when a server exits before readiness
     Given I configure the system programmatically with a no op server
     When I attempt to start the system
     Then starting the system should raise an error
@@ -30,7 +30,7 @@ Feature: Benchmark
     And starting the system should raise an error containing "StandardError: boom on perform_start"
 
   @manual
-  Scenario: Start nonnative with a start error will rollback started runners
+  Scenario: Startup failure rolls back previously started runners
     Given I configure the system programmatically with a start error server
     When I attempt to start the system
     Then starting the system should raise an error
@@ -59,7 +59,7 @@ Feature: Benchmark
     Then stopping the system should raise an error
     And stopping the system should raise an error containing "though did not respond in time"
 
-  Scenario: Stop nonnative with a stop error will still stop later runners
+  Scenario: Shutdown continues after a runner fails to stop
     Given I configure the system programmatically with a stop error server
     When I start the system
     And I attempt to stop the system
