@@ -95,9 +95,9 @@ module Nonnative
         end
       end
 
-      def inspect_request(verb, body)
+      def inspect_request(verb, body, content_type:)
         with_retry(1, 1) do
-          request(verb.to_sym, 'inspect', body, headers: inspect_headers(verb), read_timeout: 1, open_timeout: 1)
+          request(verb.to_sym, 'inspect', body, headers: inspect_headers(verb, content_type), read_timeout: 1, open_timeout: 1)
         end
       end
 
@@ -146,8 +146,8 @@ module Nonnative
 
       private
 
-      def inspect_headers(verb)
-        headers = { content_type: :json, accept: :json }
+      def inspect_headers(verb, content_type)
+        headers = { content_type:, accept: :json }
 
         case verb.to_sym
         when :post

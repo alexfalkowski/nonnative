@@ -102,6 +102,20 @@ Feature: Servers
     When I request the endpoint with two attempts
     Then I should receive an HTTP "Hello World!" response
 
+  Scenario: HTTP clients reject a response shorter than its Content-Length
+    Given I configure the system programmatically with servers
+    And I start the system
+    And the HTTP server will truncate the first response
+    When I request the endpoint without retries
+    Then the HTTP request should raise EOFError
+
+  Scenario: An HTTP client can retry after a truncated response
+    Given I configure the system programmatically with servers
+    And I start the system
+    And the HTTP server will truncate the first response
+    When I request the endpoint with two attempts
+    Then I should receive an HTTP "Hello World!" response
+
   Scenario: HTTP response headers distinguish cookies from custom fields
     Given I configure the system programmatically with servers
     And I start the system

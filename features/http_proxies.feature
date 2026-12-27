@@ -2,18 +2,20 @@
 Feature: HTTP proxies
   Proxy HTTP requests through local and configured proxy servers.
 
-  Scenario Outline: The local HTTP proxy forwards <verb> requests end to end
+  Scenario Outline: The local HTTP proxy forwards <verb> requests with <content type> bodies
     Given I configure the system programmatically with a local HTTP proxy server
     And I start the system
-    When I send a "<verb>" request with body "Hello World!" to the local HTTP proxy server
-    Then I should receive the "<verb>" request details from the local HTTP proxy server
+    When I send a "<verb>" request with content type "<content type>" and body "<body>" to the local HTTP proxy server
+    Then the upstream should receive a "<verb>" request with content type "<content type>" and body "<body>"
 
     Examples:
-      | verb   |
-      | POST   |
-      | PUT    |
-      | PATCH  |
-      | DELETE |
+      | verb   | content type                                     | body                          |
+      | POST   | application/json                                 | Hello World!                  |
+      | PUT    | application/json                                 | Hello World!                  |
+      | PATCH  | application/json                                 | Hello World!                  |
+      | DELETE | application/json                                 | Hello World!                  |
+      | POST   | application/x-www-form-urlencoded; charset=UTF-8 | tag=a+b&tag=c%20d&path=%2f%2B |
+      | POST   | application/x-www-form-urlencoded                |                               |
 
   Scenario: The local HTTP proxy preserves not found responses
     Given I configure the system programmatically with a local HTTP proxy server
@@ -61,6 +63,13 @@ Feature: HTTP proxies
     Given I configure the system programmatically with a local HTTP proxy server
     And I start the system
     When I request a byte range from "/report?force_gzip=1" through the local HTTP proxy
+    Then I should receive a clean bad gateway response
+
+  Scenario: The local HTTP proxy rejects a truncated upstream response
+    Given I configure the system programmatically with a local HTTP proxy server
+    And I start the system
+    And the HTTP server will truncate the first response
+    When I request the endpoint through the local HTTP proxy server
     Then I should receive a clean bad gateway response
 
   Scenario: The local HTTP proxy returns a clean gateway error for an unreachable upstream

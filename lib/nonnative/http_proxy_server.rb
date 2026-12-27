@@ -134,6 +134,8 @@ module Nonnative
     def retrieve_payload(request, verb)
       return unless %w[post put patch delete].include?(verb)
 
+      # Sinatra may have consumed the body while parsing form parameters.
+      request.body.rewind
       payload = request.body.read
       payload unless payload.empty?
     end
