@@ -8,12 +8,46 @@ Given('I configure a pool that raises on stop') do
   Nonnative.pool = Nonnative::Features::FailingPool.new(stop_error: StandardError.new('boom on stop'))
 end
 
+Given('process startup failed because the system log directory was missing') do
+  process_log = "test/reports/#{SecureRandom.hex(4)}.log"
+  @process_command = [RbConfig.ruby, '-e', 'sleep 3']
+  configure_with_defaults(log: "test/reports/#{SecureRandom.hex(4)}/system.log") do |config|
+    add_process(config, name: 'logging_process', command: -> { @process_command }, ports: [], log: process_log)
+  end
+
+  expect { Nonnative.start }.to raise_error(Nonnative::StartError, /Errno::ENOENT/)
+  expect(File.exist?(process_log)).to be(false)
+end
+
+Given('I configure a process whose startup log formatter raises') do
+  configure_with_defaults do |config|
+    add_process(config, name: 'logging_process', command: -> { [RbConfig.ruby, '-e', 'sleep 3'] }, ports: [], log: File::NULL)
+  end
+  Nonnative.logger.formatter = lambda do |_, _, _, message|
+    @logged_pid = Integer(message[/with pid '(\d+)'/, 1])
+    raise 'startup log failed'
+  end
+end
+
 Given('I configure the system with a process that does not exit during stop') do
   @lingering_processes = ['no_exit_process']
 
   configure_with_defaults do |config|
     add_lingering_process(config, 'no_exit_process', 12_410)
   end
+end
+
+Given('I configure a lingering process with a {word} timeout') do |duration|
+  @lingering_processes = ['lingering_process']
+
+  configure_with_defaults do |config|
+    add_lingering_process(config, 'lingering_process', 12_410)
+    config.process_by_name('lingering_process').timeout = { 'zero' => 0, 'nil' => nil }.fetch(duration)
+  end
+end
+
+Given('the process has no readiness ports') do
+  Nonnative.configuration.process_by_name('lingering_process').ports = []
 end
 
 Given('I configure a pool that fails to start and raises on rollback') do
@@ -112,6 +146,12 @@ Given('I configure the system with a process that opens only one configured port
       process.signal = 'INT'
     end
   end
+end
+
+When('I retry startup with a writable system log') do
+  @system_log = "test/reports/#{SecureRandom.hex(4)}-system.log"
+  Nonnative.configure { |config| config.log = @system_log }
+  Nonnative.start
 end
 
 When('I start a pool with a failing unnamed service') do
@@ -254,6 +294,15 @@ end
 
 Then('the lifecycle order should be:') do |table|
   expect(@lifecycle_events).to eq(table.raw.flatten)
+end
+
+Then('the system log should record the command and PID of the running process') do
+  pid = Nonnative.pool.process_by_name('logging_process').memory.pid
+  expect(File.read(@system_log)).to include("started '#{@process_command.join(' ')}' with pid '#{pid}'")
+end
+
+Then('the child identified in the startup log should be reaped') do
+  expect { Process.waitpid(@logged_pid, Process::WNOHANG) }.to raise_error(Errno::ECHILD)
 end
 
 Then('the process should no longer exist') do

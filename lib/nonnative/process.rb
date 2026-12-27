@@ -32,8 +32,7 @@ module Nonnative
     #   - whether the process appears to still be running (non-blocking wait result)
     def start
       unless process_exists?
-        @pid = process_spawn
-        @status = nil
+        process_spawn
         # Keep memory reads bound to the child spawned for this lifecycle.
         @memory = GetProcessMem.new(pid)
         wait_start
@@ -136,7 +135,8 @@ module Nonnative
 
     def force_stop
       ::Process.kill('KILL', pid)
-      wait_stop
+      # Reap even when the graceful timeout is zero or nil. The waiter can finish after the join expires.
+      ::Process.detach(pid).join(ConfigurationRunner::DEFAULT_TIMEOUT)
     rescue Errno::ESRCH, Errno::ECHILD
       true
     end
@@ -145,11 +145,14 @@ module Nonnative
       environment = service.environment.to_h
       environment = environment.transform_keys(&:to_s).transform_values(&:to_s)
 
-      command = Array(service.command.call)
+      command = service.command.call
+      executable, *arguments = command
+      executable = [executable, executable] if command.is_a?(Array)
 
-      spawn(environment, *command, %i[out err] => [service.log, 'a']).tap do |pid|
-        Nonnative.logger.info "started '#{command.join(' ')}' with pid '#{pid}'"
-      end
+      logger = Nonnative.logger
+      @pid = spawn(environment, executable, *arguments, %i[out err] => [service.log, 'a'])
+      @status = nil
+      logger.info "started '#{Array(command).join(' ')}' with pid '#{pid}'"
     end
 
     def process_exists?
