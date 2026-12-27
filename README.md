@@ -354,7 +354,9 @@ Nonnative.configure do |config|
 end
 ```
 
-On stop, Nonnative sends the configured signal (`INT` by default) and waits up to `timeout` for the child to exit. If it remains alive, Nonnative sends `KILL` and reports the stop as unsuccessful, so `Nonnative.stop` raises `Nonnative::StopError` even if the configured shutdown ports close.
+On stop, Nonnative sends the configured signal (`INT` by default) and waits up to `timeout` for the child to exit. If the wait times out, Nonnative sends `KILL` and reports the stop as unsuccessful, so `Nonnative.stop` raises `Nonnative::StopError` even if the configured shutdown ports close.
+
+Setting `timeout` to zero or assigning `nil` in Ruby skips the graceful wait. After `KILL`, both stop and startup rollback wait up to one additional second to reap the child. If the child is still exiting, Ruby finishes reaping it in the background.
 
 With cucumber you can also verify how much memory is used by the process:
 

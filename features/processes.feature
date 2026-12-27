@@ -33,6 +33,11 @@ Feature: Process runners
     Then I should receive a TCP "test" response from the process
     And the argv process shell side effect should not happen
 
+  Scenario: An argv command with no arguments preserves spaces in the executable path
+    Given I configure a single-element argv command with a space in the executable path
+    When I attempt to start the system
+    Then starting the system should raise an error containing "process exited before readiness with exit status 1"
+
   Scenario: Legacy string process commands invoke the shell
     Given I configure the system programmatically with a shell string process
     And I start the system

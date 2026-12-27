@@ -12,6 +12,18 @@ Feature: Lifecycle
     When I attempt to stop the system
     Then stopping the system should raise an error containing "Stop failed with StandardError: boom on stop"
 
+  @manual
+  Scenario: A missing log directory prevents launch until the log path is fixed
+    Given process startup failed because the system log directory was missing
+    When I retry startup with a writable system log
+    Then the system log should record the command and PID of the running process
+
+  Scenario: A failure writing the startup log rolls back the child
+    Given I configure a process whose startup log formatter raises
+    When I attempt to start the system
+    Then starting the system should raise an error containing "startup log failed"
+    And the child identified in the startup log should be reaped
+
   Scenario: Process stop timeouts are reported even when shutdown ports close
     Given I configure the system with a process that does not exit during stop
     And I start the system
@@ -21,6 +33,33 @@ Feature: Lifecycle
       | though the process did not exit in time |
     And the process "no_exit_process" should no longer exist
     And the port "12410" should be closed
+
+  Scenario Outline: Stop reaps the child after an immediate timeout
+    Given I configure a lingering process with a <duration> timeout
+    And the process has no readiness ports
+    And I start the system
+    When I attempt to stop the system
+    Then stopping the system should raise an error containing "though the process did not exit in time"
+    And the process "lingering_process" should no longer exist
+
+    Examples:
+      | duration |
+      | zero     |
+      | nil      |
+
+  Scenario Outline: Rollback reaps the child after an immediate timeout
+    Given I configure a lingering process with a <duration> timeout
+    When I attempt to start the system
+    Then starting the system should raise an error containing:
+      | Started lingering_process with id             |
+      | Rollback failed for lingering_process with id |
+      | because the process did not exit in time      |
+    And the process "lingering_process" should no longer exist
+
+    Examples:
+      | duration |
+      | zero     |
+      | nil      |
 
   Scenario: Rollback errors are included in start failures
     Given I configure a pool that fails to start and raises on rollback

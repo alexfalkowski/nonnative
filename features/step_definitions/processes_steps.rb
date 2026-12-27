@@ -55,6 +55,15 @@ Given('I configure the system programmatically with an argv process') do
   end
 end
 
+Given('I configure a single-element argv command with a space in the executable path') do
+  @argv_executable = "test/reports/#{SecureRandom.hex(4)} false"
+  File.symlink('/usr/bin/false', @argv_executable)
+
+  configure_with_defaults do |config|
+    add_process(config, name: 'spaced_executable', command: -> { [@argv_executable] }, ports: [12_401], log: File::NULL)
+  end
+end
+
 Given('I configure the system programmatically with a shell string process') do
   @shell_string_side_effect_path = "test/reports/#{SecureRandom.hex(4)}-shell-string"
   configure_with_defaults do |config|
@@ -201,6 +210,7 @@ end
 
 After do
   @environment_process&.stop
+  FileUtils.rm_f(@argv_executable) if @argv_executable
 
   next unless @previous_environment
 
