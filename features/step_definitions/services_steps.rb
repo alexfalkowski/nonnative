@@ -76,7 +76,7 @@ Given('I configure the system programmatically with services with a zero respons
   end
 end
 
-Given('I configure a service with a {float} second delay between response slices') do |delay|
+Given('I configure a service with a {float} second delay between {int}-byte response slices') do |delay, size|
   configure_with_defaults do |config|
     add_service(
       config,
@@ -84,7 +84,7 @@ Given('I configure a service with a {float} second delay between response slices
       host: '127.0.0.1',
       port: 20_006,
       proxy: { kind: 'fault_injection', host: '127.0.0.1', port: 30_000, log: 'test/reports/proxy_service_1.log', wait: 0.1,
-               options: { slice_size: 1, slice_delay: delay } }
+               options: { slice_size: size, slice_delay: delay } }
     )
   end
 end

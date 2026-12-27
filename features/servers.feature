@@ -175,6 +175,27 @@ Feature: Servers
     When the health endpoint reports service unavailable
     Then I should see "test" as unhealthy
 
+  Scenario: The unhealthy step waits for a 503 identifying the service
+    Given I configure the system programmatically with servers
+    And I start the system
+    When the health endpoint returns these responses in order
+      | 503 | redis       |
+      | 200 | postgres ok |
+      | 503 | POSTGRES    |
+    Then I should see "Postgres" as unhealthy
+    And the health endpoint should have returned the final response
+
+  Scenario: The healthy step waits for a 200 without a service failure
+    Given I configure the system programmatically with servers
+    And I start the system
+    When the health endpoint returns these responses in order
+      | 200 | POSTGRES unavailable |
+      | 503 | redis                |
+      | 200 | Service Unavailable  |
+      | 200 | ok                   |
+    Then I should see "Postgres" as healthy
+    And the health endpoint should have returned the final response
+
   Scenario: The observability client bounds an unresponsive health check by its own read timeout
     Given I configure the system programmatically with an unresponsive health server
     And I start the system

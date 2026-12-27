@@ -15,6 +15,12 @@ Revisit isolated gem build and install smoke coverage only when the task explici
 
 [Cucumber hooks and steps](../../../lib/nonnative/cucumber.rb) · [Public entry point](../../../lib/nonnative.rb) · [Service scenarios](../../../features/services.feature)
 
+## Cucumber load order
+
+Cucumber suites require `nonnative` from `features/support/env.rb`, after Cucumber initializes its Ruby DSL. Standalone Ruby programs can also require the gem without starting Cucumber. Preloading the gem before launching Cucumber in the same process is outside the supported workflow. Revisit that order if a downstream suite needs it.
+
+[Suite setup](../../../features/support/env.rb) · [Standalone loading](../../../features/lifecycle.feature)
+
 ## Repository-local Cucumber steps
 
 Message-specific start and stop assertions and attempted-stop success assertions belong to Nonnative's own lifecycle scenarios. The liveness, readiness, and metrics endpoint assertions in the server steps serve the same purpose for the observability scenarios. Revisit exposing either set in `lib/nonnative/cucumber.rb` when downstream usage evidence supports it or the task explicitly expands the corresponding public assertion steps.

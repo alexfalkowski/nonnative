@@ -95,7 +95,7 @@ Feature: Service proxies
     Then stopping the service runner should succeed
 
   Scenario: A proxy reset between response slices leaves the log closed after stop
-    Given I configure a service with a 1.5 second delay between response slices
+    Given I configure a service with a 1.5 second delay between 1-byte response slices
     And I start the system
     And I set the proxy for service 'service_1' to 'slicer'
     When I reset the proxy for service "service_1" after the first response slice
@@ -205,13 +205,23 @@ Feature: Service proxies
 
   @reset
   Scenario: A sliced service proxy fragments the response
-    Given I configure a service with a 0.02 second delay between response slices
+    Given I configure a service with a 0.02 second delay between 1-byte response slices
     And I start the system
     And I set the proxy for service 'service_1' to 'slicer'
     When I connect to the service
     And I send "test" to the service and receive it in fragments
     Then I should receive the payload in more than one fragment
     And the reassembled fragments should equal the payload
+
+  @reset
+  Scenario: A sliced service proxy spaces writes across a large response
+    Given I configure a service with a 0.2 second delay between 1024-byte response slices
+    And I start the system
+    And I set the proxy for service 'service_1' to 'slicer'
+    When I connect to the service
+    And I send a 2500 byte payload to the service and receive the response
+    Then I should receive the payload back
+    And the transfer should take at least 0.4 seconds
 
   @reset
   Scenario: A non-positive slice size preserves pass-through

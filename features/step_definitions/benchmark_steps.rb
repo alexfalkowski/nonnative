@@ -12,6 +12,12 @@ Given('I configure the system programmatically with a server that raises before 
   end
 end
 
+Given('I configure a TCP server whose worker raises after binding') do
+  configure_with_defaults do |config|
+    add_server(config, name: 'crashed_server', klass: Nonnative::Features::CrashedTCPServer, timeout: 1, ports: [14_008])
+  end
+end
+
 Given('I configure the system programmatically with a no stop server') do
   configure_with_defaults do |config|
     add_server(config, klass: Nonnative::Features::NoStopServer, timeout: 1, ports: [14_001])

@@ -30,6 +30,13 @@ Feature: Benchmark
     And starting the system should raise an error containing "StandardError: boom on perform_start"
 
   @manual
+  Scenario: Startup rolls back a listening server whose worker crashed
+    Given I configure a TCP server whose worker raises after binding
+    When I attempt to start the system
+    Then starting the system should raise an error containing "server thread raised RuntimeError: handler initialization failed"
+    And the port "14008" should be reusable
+
+  @manual
   Scenario: Startup failure rolls back previously started runners
     Given I configure the system programmatically with a start error server
     When I attempt to start the system

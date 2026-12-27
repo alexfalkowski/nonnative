@@ -28,11 +28,10 @@ module Nonnative
 
     class Service < Nonnative::HTTPService
       class << self
-        attr_accessor :health_body, :health_status, :next_failure
+        attr_accessor :health_responses, :next_failure
       end
 
-      self.health_body = ''
-      self.health_status = 200
+      self.health_responses = []
 
       configure do
         set :logging, false
@@ -217,8 +216,9 @@ module Nonnative
       end
 
       get '/test/healthz' do
-        status Nonnative::Features::Service.health_status
-        Nonnative::Features::Service.health_body
+        code, body = Nonnative::Features::Service.health_responses.shift || [200, '']
+        status code
+        body
       end
 
       get '/test/livez' do

@@ -39,8 +39,8 @@
 #
 # == Cucumber integration
 #
-# Requiring `nonnative` loads the lazy Cucumber integration. It is safe outside a booted Cucumber
-# runtime; hooks and step definitions are installed once Cucumber's Ruby DSL is ready.
+# In Cucumber suites, require `nonnative` from `features/support/env.rb` to install hooks and step
+# definitions. Standalone Ruby programs can require the gem without starting Cucumber.
 #
 require 'socket'
 require 'timeout'

@@ -28,6 +28,12 @@ module Nonnative
       attr_reader :socket_server
     end
 
+    class CrashedTCPServer < TCPServer
+      def perform_start
+        raise 'handler initialization failed'
+      end
+    end
+
     class CleanupServer < TCPServer
       CLEANUP_DELAY = 0.3
 

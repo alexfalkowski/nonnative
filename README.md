@@ -239,7 +239,7 @@ The repo’s own Cucumber suite also uses taxonomy tags to classify coverage:
 
 `make features` excludes `@benchmark`, while `make benchmarks` runs only `@benchmark`.
 
-Requiring `nonnative` is enough; the Cucumber hooks and step definitions are installed lazily once Cucumber’s Ruby DSL is ready.
+Require `nonnative` in `features/support/env.rb` to install the hooks and step definitions. Preloading the gem before Cucumber starts is unsupported.
 
 #### 🥒 Public Cucumber steps
 
@@ -401,6 +401,8 @@ module Nonnative
   end
 end
 ```
+
+If `perform_start` raises before the readiness check completes, `Nonnative.start` reports the exception in a `Nonnative::StartError` and rolls back startup, even if the constructor already opened the port.
 
 Rollback calls `perform_stop` for every successfully constructed server, even when a later constructor fails before any server thread starts. Keep `perform_stop` safe in that state and use it to release resources acquired during initialization. After `perform_stop` requests shutdown, Nonnative waits up to the server `timeout` for the owned thread to finish. A thread that exceeds the timeout is terminated and causes `Nonnative.stop` to raise `Nonnative::StopError`; the server can still be started again afterward.
 
@@ -899,7 +901,7 @@ Clients connect to the service `host`/`port`, while the proxy forwards traffic t
 - `invalid_data` - Forwards client requests unchanged, then corrupts upstream responses before they reach the client.
 - `bandwidth` - Throttles forwarded throughput to `options.rate` kilobytes per second (1 KB = 1024 bytes) by sleeping in proportion to the bytes read, in both directions, so clients see a slow-but-alive dependency. When `rate` is absent or not positive, traffic forwards at full speed.
 - `limit_data` - Forwards client requests unchanged, then sends the first `options.bytes` bytes of the upstream byte stream on each connection and gracefully closes the connection. When `bytes` is absent or not positive, traffic forwards at full speed.
-- `slicer` - Forwards client requests unchanged, then writes each response to the client in `options.slice_size`-byte pieces, optionally separated by `options.slice_delay` seconds, so a client must perform multiple reads to reassemble the message. When `slice_size` is absent or not positive, traffic forwards at full speed.
+- `slicer` - Forwards client requests unchanged and writes responses in pieces of up to `options.slice_size` bytes. A positive `options.slice_delay` sets the minimum time in seconds between writes, even across upstream reads. TCP may combine writes in a single client read. When `slice_size` is absent or not positive, traffic forwards at full speed.
 - `flaky` - Fails a fraction of new connections (closed immediately, like `close_all`) controlled by `options.probability` (0.0-1.0), forwarding the rest normally, so a client's retry/reconnect logic sees both failures and successes while this state stays active. When `probability` is absent or not positive, traffic forwards at full speed.
 
 ###### 🧩 Fault Injection Services

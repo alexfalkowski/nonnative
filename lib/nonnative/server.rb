@@ -80,6 +80,13 @@ module Nonnative
       stopped ? object_id : [object_id, false]
     end
 
+    # Reports a worker exception even if the server's listening socket is still open.
+    #
+    # @return [String, nil] recorded exception detail, or `nil` on a normal return
+    def startup_failure
+      "server thread raised #{error.class}: #{error.message}" if error
+    end
+
     # Describes how the server thread terminated before becoming ready, for lifecycle diagnostics.
     #
     # Returns `nil` while the thread is still alive, so callers can distinguish a dead thread from a
@@ -89,9 +96,7 @@ module Nonnative
     def termination
       return if thread.nil? || thread.alive?
 
-      return "server thread raised #{error.class}: #{error.message}" if error
-
-      'server thread exited before readiness'
+      startup_failure || 'server thread exited before readiness'
     end
 
     private

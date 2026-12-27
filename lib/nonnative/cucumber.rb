@@ -5,9 +5,8 @@ require 'cucumber'
 module Nonnative
   # Lazily installs the Cucumber integration once the Cucumber Ruby DSL is ready.
   #
-  # Requiring `nonnative` outside a running Cucumber environment should not fail, but when Cucumber
-  # does finish booting its support-code registry this installer still needs to register the hooks
-  # and step definitions defined here.
+  # Require `nonnative` from `features/support/env.rb` so Cucumber has initialized its registry.
+  # Requiring the gem in a standalone Ruby program is also supported.
   #
   # Supported hooks:
   # - `@startup`: start before scenario, stop after scenario
@@ -134,11 +133,10 @@ module Nonnative
 
         Then('I should see {string} as unhealthy') do |service|
           service = service.downcase
-          wait_for { Nonnative.observability.health(opts).code }.to eq(503)
-          wait_for { Nonnative.observability.health(opts).body }.to satisfy do |body|
-            body = body.to_s.strip.downcase
+          wait_for { Nonnative.observability.health(opts) }.to satisfy do |response|
+            body = response.body.to_s.strip.downcase
 
-            body.include?(SERVICE_UNAVAILABLE) || body.include?(service)
+            response.code == 503 && (body.include?(SERVICE_UNAVAILABLE) || body.include?(service))
           end
         end
       end
@@ -148,11 +146,10 @@ module Nonnative
 
         Then('I should see {string} as healthy') do |service|
           service = service.downcase
-          wait_for { Nonnative.observability.health(opts).code }.to eq(200)
-          wait_for { Nonnative.observability.health(opts).body }.to satisfy do |body|
-            body = body.to_s.strip.downcase
+          wait_for { Nonnative.observability.health(opts) }.to satisfy do |response|
+            body = response.body.to_s.strip.downcase
 
-            !body.include?(SERVICE_UNAVAILABLE) && !body.include?(service)
+            response.code == 200 && !body.include?(SERVICE_UNAVAILABLE) && !body.include?(service)
           end
         end
       end

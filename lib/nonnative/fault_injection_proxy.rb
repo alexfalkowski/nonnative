@@ -188,9 +188,9 @@ module Nonnative
     #
     # Client requests are forwarded unchanged. Each response is split into
     # `service.proxy.options[:slice_size]`-byte writes, optionally separated by
-    # `service.proxy.options[:slice_delay]` seconds, so a client's `recv` returns a strict prefix of
-    # the response rather than the whole message. When `slice_size` is absent or not positive, the
-    # connection forwards at full speed without slicing.
+    # `service.proxy.options[:slice_delay]` seconds across upstream reads. TCP may combine writes
+    # in a single client read. When `slice_size` is absent or not positive, the connection forwards
+    # at full speed without slicing.
     #
     # @return [void]
     def slicer

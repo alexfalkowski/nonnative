@@ -4,5 +4,5 @@ module Nonnative
   # The current gem version.
   #
   # @return [String]
-  VERSION = '4.0.5'
+  VERSION = '4.0.6'
 end

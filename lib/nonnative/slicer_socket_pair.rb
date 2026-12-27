@@ -5,9 +5,9 @@ module Nonnative
   #
   # When active, client requests pass through unchanged, while each response written back to the
   # client is split into `proxy.options[:slice_size]`-byte writes, optionally separated by
-  # `proxy.options[:slice_delay]` seconds, so a client that assumes one `recv` yields a whole protocol
-  # frame is forced to perform multiple reads and reassemble the message. A missing or non-positive
-  # `slice_size` leaves the connection in pass-through mode.
+  # `proxy.options[:slice_delay]` seconds. The delay applies across upstream reads. TCP may still
+  # combine writes in a single client read. A missing or non-positive `slice_size` leaves the
+  # connection in pass-through mode.
   #
   # This behavior is enabled by calling {Nonnative::FaultInjectionProxy#slicer}.
   #
@@ -25,6 +25,7 @@ module Nonnative
       super
     ensure
       @local_socket = nil
+      @next_slice_at = nil
     end
 
     # Writes response data to the client in configured slices, leaving requests unchanged.
@@ -43,8 +44,7 @@ module Nonnative
 
     private
 
-    # Writes `data` to `socket` in `size`-byte slices, sleeping `proxy.options[:slice_delay]` seconds
-    # between slices (when positive) to help defeat TCP write coalescing.
+    # Waits before each subsequent write so idle time counts toward the delay and EOF is immediate.
     #
     # @param socket [IO] the socket to write to
     # @param data [String] the original payload
@@ -57,13 +57,18 @@ module Nonnative
 
       while offset < data.bytesize
         chunk = data.byteslice(offset, size)
+        if @next_slice_at
+          remaining = @next_slice_at - monotonic_now
+          sleep(remaining) if remaining.positive?
+        end
         written += socket.write(chunk)
+        @next_slice_at = monotonic_now + delay if delay&.positive?
         offset += chunk.bytesize
-
-        sleep(delay) if delay&.positive? && offset < data.bytesize
       end
 
       written
     end
+
+    def monotonic_now = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC)
   end
 end

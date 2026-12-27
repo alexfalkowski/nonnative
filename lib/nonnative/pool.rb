@@ -232,6 +232,8 @@ module Nonnative
 
     def start_errors(runner, values, ready, port)
       id, started = values
+      failure = runner.startup_failure if ready && runner.is_a?(Nonnative::Server)
+      return ["Start failed for #{runner_name(runner)}: #{failure}"] if failure
       return [] if started && ready
 
       message = "Started #{runner.name} with id #{id}, though did not respond in time for #{port.description}"

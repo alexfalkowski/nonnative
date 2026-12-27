@@ -1,8 +1,7 @@
 # frozen_string_literal: true
 
 Given('I configure the system programmatically with servers') do
-  Nonnative::Features::Service.health_body = ''
-  Nonnative::Features::Service.health_status = 200
+  Nonnative::Features::Service.health_responses = []
 
   configure_with_defaults do |config|
     add_server(config, name: 'tcp_server_1', klass: Nonnative::Features::TCPServer, timeout: 1, ports: [12_323], log: 'test/reports/tcp_server_1.log')
@@ -187,8 +186,11 @@ When('I send a {string} request') do |name|
 end
 
 When('the health endpoint reports service unavailable') do
-  Nonnative::Features::Service.health_body = "http: service unavailable\n"
-  Nonnative::Features::Service.health_status = 503
+  Nonnative::Features::Service.health_responses = [[503, "http: service unavailable\n"]]
+end
+
+When('the health endpoint returns these responses in order') do |table|
+  Nonnative::Features::Service.health_responses = table.raw.map { |code, body| [code.to_i, body] }
 end
 
 When('I send a not found message with the HTTP client to the servers') do
@@ -323,6 +325,10 @@ end
 
 Then('both runs should greet me with {string} and report serving') do |message|
   expect(@responses).to eq([[message, :SERVING], [message, :SERVING]])
+end
+
+Then('the health endpoint should have returned the final response') do
+  expect(Nonnative::Features::Service.health_responses).to be_empty
 end
 
 Then('the HTTP request should raise EOFError') do
