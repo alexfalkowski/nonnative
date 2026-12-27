@@ -40,7 +40,7 @@ module Nonnative
         payload = nil
       end
 
-      Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == 'https', max_retries: 0, **@timeouts) do |http|
+      Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == 'https', max_retries: 0, ignore_eof: false, **@timeouts) do |http|
         http.request(request, payload)
       end
     end

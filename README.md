@@ -165,6 +165,8 @@ expect(response.code).to eq(200)
 
 All HTTP statuses return a `Nonnative::HTTPResponse` with an integer `.code`, a string `.body`, and symbol-keyed `.headers`. A supplied `read_timeout` bounds the whole request, including redirects. Timeouts raise `Timeout::Error` or a subclass. Other network errors propagate to the caller.
 
+Starting in 4.0.4, `Nonnative::HTTPClient` and `Nonnative.observability` raise `EOFError` if the connection closes before the full response body declared by `Content-Length` arrives. In an `HTTPClient` subclass, use `with_retry` to retry requests that are safe to repeat.
+
 When upgrading from 3.x, read the response body through `.body` and update exception handling to use Ruby timeout or connection errors. Subclasses of `Nonnative::HTTPClient` can use the protected verb helpers or `request` in place of `resource`, for example `request(:get, 'healthz', read_timeout: 2)`. Credentials in the base URL supply Basic authentication. An explicit `Authorization` header takes precedence. The response header map omits wire names containing literal underscores so each key identifies one header. Pass encoded string bodies and use the options documented on [the HTTP client](lib/nonnative/http_client.rb). Set `max_redirects: 0` to inspect the original response.
 
 `Nonnative.grpc_health` is a helper for the standard gRPC health checking protocol:
@@ -562,6 +564,10 @@ end
 The system allows you to define an in-process HTTP forward proxy server for external systems, e.g. `api.github.com`. This is a server implementation, not a fault-injection service proxy.
 
 The upstream scheme defaults to HTTPS on the scheme's default port; pass `scheme:`/`port:` to `Nonnative::HTTPProxyServer.new` to target an `http://` upstream or a non-default port. The whole upstream call defaults to a one-second bound, including same-origin redirects. Pass `upstream_timeout:` to tune it for a slow dependency. The proxy forwards the request path and query for `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, and `OPTIONS`, while removing proxy credentials, `Host`, `Accept-Encoding`, request framing, hop-by-hop headers, and headers nominated by `Connection` before the upstream request.
+
+Sinatra applies method overrides before the proxy handles the request. For example, a `POST` form with `_method=GET` reaches the upstream as a `GET` without a body.
+
+When the resulting method is `POST`, `PUT`, `PATCH`, or `DELETE`, the proxy forwards the original request body. URL-encoded forms retain field order, repeated names, and percent escapes.
 
 The proxy preserves the upstream status, body, and safe end-to-end response headers such as `Content-Type`, `ETag`, and application-specific metadata. It removes hop-by-hop, connection-nominated, proxy-authentication, and framing headers; `Set-Cookie`, `Location`, and `Content-Encoding` are not forwarded.
 

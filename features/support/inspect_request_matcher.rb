@@ -1,24 +1,25 @@
 # frozen_string_literal: true
 
-RSpec::Matchers.define :match_inspected_proxy_request do |verb, expected_body|
+RSpec::Matchers.define :match_inspected_proxy_request do |verb, expected_body, content_type|
   match do |body|
     @verb = verb
     @expected_body = expected_body
+    @content_type = content_type
     @body = body
 
     body_matches? && headers_match?
   end
 
   failure_message do
-    "expected #{@body.inspect} to match inspected #{@verb} request with body #{@expected_body.inspect}"
+    "expected #{@body.inspect} to match inspected #{@verb} request with content type #{@content_type.inspect} and body #{@expected_body.inspect}"
   end
 
   def body_matches?
     expected_fields = {
       'method' => @verb,
       'body' => @expected_body,
-      'content_type' => 'application/json',
-      'content_length' => @expected_body.length.to_s
+      'content_type' => @content_type,
+      'content_length' => @expected_body.bytesize.to_s
     }
 
     includes_fields?(expected_fields)

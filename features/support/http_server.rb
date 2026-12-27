@@ -28,7 +28,7 @@ module Nonnative
 
     class Service < Nonnative::HTTPService
       class << self
-        attr_accessor :health_body, :health_status, :reset_next_request
+        attr_accessor :health_body, :health_status, :next_failure
       end
 
       self.health_body = ''
@@ -44,10 +44,11 @@ module Nonnative
         end
 
         def request_details
+          request.body.rewind
           {
             method: request.request_method,
             body: request.body.read,
-            content_type: request.media_type,
+            content_type: request.content_type,
             content_length: request.content_length
           }
         end
@@ -115,11 +116,15 @@ module Nonnative
         status 302
       end
 
-      get '/reset-once' do
-        if Service.reset_next_request
-          Service.reset_next_request = false
+      get '/fail-once' do
+        if (failure = Service.next_failure)
+          Service.next_failure = nil
           socket = request.env.fetch('rack.hijack').call
-          socket.setsockopt(Socket::Option.linger(true, 0))
+          if failure == :reset
+            socket.setsockopt(Socket::Option.linger(true, 0))
+          else
+            socket.write("HTTP/1.1 200 OK\r\nContent-Length: 40\r\nConnection: close\r\n\r\nhello")
+          end
           socket.close
         end
         'Hello World!'.to_json

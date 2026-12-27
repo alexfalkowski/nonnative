@@ -105,7 +105,11 @@ Given('I have an HTTP client with Basic credentials in its base URL') do
 end
 
 Given('the HTTP server will reset the first request') do
-  Nonnative::Features::Service.reset_next_request = true
+  Nonnative::Features::Service.next_failure = :reset
+end
+
+Given('the HTTP server will truncate the first response') do
+  Nonnative::Features::Service.next_failure = :truncate
 end
 
 When('I send a message with the tcp client to the servers') do
@@ -143,8 +147,16 @@ When('I follow a redirect with an explicit bearer token') do
   @response = @http_client.fetch('auth-redirect', timeout: 1, headers: Nonnative::Header.auth_bearer('test-token'))
 end
 
+When('I request the endpoint without retries') do
+  capture_result { http_client_for_server('http_server_1').fetch('fail-once', timeout: 1) }
+end
+
 When('I request the endpoint with two attempts') do
-  @responses = [http_client_for_server('http_server_1').fetch_with_retry('reset-once')]
+  @responses = [http_client_for_server('http_server_1').fetch_with_retry('fail-once')]
+end
+
+When('I request the endpoint through the local HTTP proxy server') do
+  @response = http_client_for_server('local_http_proxy_server').fetch('fail-once', timeout: 2)
 end
 
 When('I request a byte range from {string} through the local HTTP proxy') do |path|
@@ -237,8 +249,8 @@ When('I request a same-origin redirect through the local HTTP proxy server') do
   @responses = [http_client_for_server('local_http_proxy_server').fetch('redirect', timeout: 1, max_redirects: 0)]
 end
 
-When('I send a {string} request with body {string} to the local HTTP proxy server') do |verb, body|
-  @response = http_client_for_server('local_http_proxy_server').inspect_request(verb.downcase, body)
+When('I send a {string} request with content type {string} and body {string} to the local HTTP proxy server') do |verb, content_type, body|
+  @response = http_client_for_server('local_http_proxy_server').inspect_request(verb.downcase, body, content_type:)
 end
 
 When('I send a {string} request with proxy credentials to the local HTTP proxy server') do |verb|
@@ -311,6 +323,10 @@ end
 
 Then('both runs should greet me with {string} and report serving') do |message|
   expect(@responses).to eq([[message, :SERVING], [message, :SERVING]])
+end
+
+Then('the HTTP request should raise EOFError') do
+  expect(@error).to be_a(EOFError)
 end
 
 Then('I should receive an HTTP {string} response') do |response|
@@ -394,12 +410,10 @@ Then('I should receive a successful response from the local HTTP proxy server') 
   expect(@response.code).to eq(200)
 end
 
-Then('I should receive the {string} request details from the local HTTP proxy server') do |verb|
-  body = JSON.parse(@response.body)
-
+Then('the upstream should receive a {string} request with content type {string} and body {string}') do |verb, content_type, body|
   expect(@error).to be_nil
   expect(@response.code).to eq(200)
-  expect(body).to match_inspected_proxy_request(verb, 'Hello World!')
+  expect(JSON.parse(@response.body)).to match_inspected_proxy_request(verb, body, content_type)
 end
 
 Then('I should receive request details without proxy credentials from the local HTTP proxy server') do
@@ -445,7 +459,7 @@ end
 
 Then('I should receive a clean bad gateway response') do
   expect(@response.code).to eq(502)
-  expect(@response.body).not_to include('Errno::ECONNREFUSED')
+  expect(@response.body).to be_empty
 end
 
 Then('I should receive a clean gateway timeout response') do
