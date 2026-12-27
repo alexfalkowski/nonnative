@@ -19,11 +19,10 @@ module Nonnative
     # @param service [Nonnative::ConfigurationServer] server configuration
     # @raise [ArgumentError] if `svc` is an empty array
     def initialize(svc, service)
-      @server = GRPC::RpcServer.new
-      handlers = svc.is_a?(Array) ? svc : [svc]
+      @handlers = svc.is_a?(Array) ? svc.dup : [svc]
       raise ArgumentError, 'gRPC server requires at least one service handler' if handlers.empty?
 
-      handlers.each { |handler| server.handle(handler) }
+      @server = build_server
 
       # Unfortunately gRPC has only one logger so the first server wins.
       GRPC.define_singleton_method(:logger) do
@@ -41,6 +40,7 @@ module Nonnative
     #
     # @return [void]
     def perform_start
+      @server = build_server if server.stopped?
       server.add_http2_port("#{service.host}:#{service.port}", :this_port_is_insecure)
       server.run
     end
@@ -75,6 +75,12 @@ module Nonnative
 
     private
 
-    attr_reader :server
+    attr_reader :handlers, :server
+
+    def build_server
+      GRPC::RpcServer.new.tap do |rpc_server|
+        handlers.each { |handler| rpc_server.handle(handler) }
+      end
+    end
   end
 end

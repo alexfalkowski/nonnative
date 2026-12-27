@@ -72,7 +72,7 @@ Given('I configure the system with server cleanup and a timeout of {float} secon
   end
 end
 
-Given('I configure the system with a restartable server and a timeout of {float} seconds') do |timeout|
+Given('a server that timed out after {float} seconds during shutdown') do |timeout|
   configure_with_defaults do |config|
     add_server(
       config,
@@ -85,6 +85,9 @@ Given('I configure the system with a restartable server and a timeout of {float}
       log: 'test/reports/12_435.log'
     )
   end
+
+  Nonnative.start
+  expect { Nonnative.stop }.to raise_error(Nonnative::StopError, /server thread did not exit in time/)
 end
 
 Given('I configure the system with a process that does not exit during rollback') do

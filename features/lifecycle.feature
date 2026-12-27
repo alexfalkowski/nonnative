@@ -47,11 +47,8 @@ Feature: Lifecycle
     When I attempt to stop the system
     Then stopping the system should raise an error containing "server thread did not exit in time"
 
-  Scenario: Server start recovers after a stop that exceeded the timeout
-    Given I configure the system with a restartable server and a timeout of 0.05 seconds
-    And I start the system
-    When I attempt to stop the system
-    Then stopping the system should raise an error containing "server thread did not exit in time"
+  Scenario: A server can restart after a shutdown timeout
+    Given a server that timed out after 0.05 seconds during shutdown
     When I start the system
     Then the port "12435" should be open
 

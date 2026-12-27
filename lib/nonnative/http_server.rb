@@ -47,15 +47,10 @@ module Nonnative
         http_service = Rack::URLMap.new(http_service)
       end
 
-      # Keep the log IO so the server lifecycle can release Puma's file handle on stop.
-      @log = File.open(service.log, 'a')
-      options = {
-        log_writer: Puma::LogWriter.new(log, log),
-        force_shutdown_after: service.timeout
-      }
-      @server = Puma::Server.new(http_service, Puma::Events.new, options)
-
       super(service)
+
+      @http_service = http_service
+      @server = build_server
     end
 
     protected
@@ -66,6 +61,7 @@ module Nonnative
     #
     # @return [void]
     def perform_start
+      @server ||= build_server
       server.add_tcp_listener service.host, service.port
       server.run false
     end
@@ -79,14 +75,24 @@ module Nonnative
     #
     # @return [void]
     def perform_stop
-      server.stop(true)
+      server&.stop(true)
+      @server = nil
     ensure
       close_log
     end
 
     private
 
-    attr_reader :server, :log
+    attr_reader :http_service, :server, :log
+
+    def build_server
+      @log = File.open(service.log, 'a')
+      options = {
+        log_writer: Puma::LogWriter.new(log, log),
+        force_shutdown_after: service.timeout
+      }
+      Puma::Server.new(http_service, Puma::Events.new, options)
+    end
 
     def close_log
       log.close unless log.closed?

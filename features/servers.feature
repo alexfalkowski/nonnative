@@ -35,21 +35,32 @@ Feature: Servers
     When I request "/unknown-charset" with the HTTP client
     Then I should receive the original bytes for the unknown charset
 
-  Scenario: HTTP client supports HEAD and OPTIONS requests
+  Scenario Outline: <method> requests to /hello return an empty body
     Given I configure the system programmatically with servers
     And I start the system
-    When I send a HEAD message with the HTTP client to the server
-    Then I should receive an HTTP response with an empty body and status 200
-    When I send an OPTIONS message with the HTTP client to the server
+    When I request the greeting using <method>
     Then I should receive an HTTP response with an empty body and status 200
 
-  Scenario: HTTP clients follow same-origin redirects unless disabled
+    Examples:
+      | method  |
+      | HEAD    |
+      | OPTIONS |
+
+  Scenario: HTTP clients follow same-origin redirects by default
     Given I configure the system programmatically with servers
     And I start the system
     When I request a same-origin redirect with the HTTP client
     Then I should receive an HTTP "Hello World!" response
-    When I request the same redirect without following it
+
+  Scenario: HTTP clients respect a redirect limit of zero
+    Given I configure the system programmatically with servers
+    And I start the system
+    When I request a same-origin redirect with a limit of zero
     Then I should see a redirect with location "/hello"
+
+  Scenario: HTTP clients do not follow redirects to another origin
+    Given I configure the system programmatically with servers
+    And I start the system
     When I request a redirect to another origin
     Then I should see a redirect with location "http://localhost:4567/hello"
 
@@ -70,13 +81,18 @@ Feature: Servers
     When I request "/malformed-redirect" with the HTTP client
     Then I should see a redirect with location "/bad path"
 
-  Scenario: Basic URL credentials and explicit authorization survive a same-origin redirect
+  Scenario: HTTP clients preserve Basic URL credentials across a same-origin redirect
     Given I configure the system programmatically with servers
     And I have an HTTP client with Basic credentials in its base URL
     And I start the system
     When I follow a redirect with the URL credentials
     Then the redirect target should receive Basic credentials "reader:p@ss+word"
-    When I follow the same redirect with an explicit bearer token
+
+  Scenario: An explicit bearer token takes precedence over URL credentials on a same-origin redirect
+    Given I configure the system programmatically with servers
+    And I have an HTTP client with Basic credentials in its base URL
+    And I start the system
+    When I follow a redirect with an explicit bearer token
     Then the redirect target should receive the explicit bearer token
 
   Scenario: An HTTP client can retry after the server resets the connection
@@ -92,13 +108,11 @@ Feature: Servers
     When I request "/response-metadata" with the HTTP client
     Then the response headers should preserve both cookies and omit literal underscore fields
 
-  Scenario: HTTP servers compose mounted services
+  Scenario: HTTP routes survive a server restart
     Given I configure the system programmatically with a composed HTTP server
-    And I start the system
-    When I send a root message with the HTTP client to the server
-    Then I should receive an HTTP "Hello World!" response
-    When I send a mounted message with the HTTP client to the server
-    Then I should receive an HTTP "Mounted World!" response
+    When I request the root and mounted routes before and after a restart
+    Then both runs should return "Hello World!" at the root and "Mounted World!" at the mount
+    And the port "4567" should be reusable
 
   Scenario: HTTP servers reject empty mount maps
     Given I configure the system programmatically with an empty HTTP server
@@ -123,12 +137,11 @@ Feature: Servers
     When I send a message with the gRPC client to the servers
     Then I should receive a gRPC "Hello World!" response
 
-  Scenario: gRPC servers compose application and health handlers
+  Scenario: gRPC handlers survive a server restart
     Given I configure the system programmatically with a composed gRPC server
-    And I start the system
-    When I send a message with the gRPC client to the server
-    Then I should receive a gRPC "Hello World!" response
-    And the gRPC health helper should report "test" serving on port 9002
+    When I request a greeting and check the health of "test" before and after a restart
+    Then both runs should greet me with "Hello World!" and report serving
+    And the port "9002" should be reusable
 
   Scenario: gRPC servers reject empty handler lists
     Given I configure the system programmatically with an empty gRPC server
