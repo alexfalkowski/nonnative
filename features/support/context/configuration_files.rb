@@ -15,6 +15,8 @@ module Nonnative
           case kind
           when 'scalar root'
             'not a mapping'
+          when 'false root'
+            'false'
           when 'syntax error'
             "name: [unterminated\n"
           else

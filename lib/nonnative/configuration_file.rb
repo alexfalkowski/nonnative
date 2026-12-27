@@ -21,7 +21,8 @@ module Nonnative
 
       def safe_load_yaml(path)
         contents = File.read(path)
-        config = YAML.safe_load(contents, aliases: true) || {}
+        config = YAML.safe_load(contents, aliases: true)
+        return {} if config.nil?
         return config if config.is_a?(Hash)
 
         raise ArgumentError, "Configuration file '#{path}' must contain a YAML mapping"
