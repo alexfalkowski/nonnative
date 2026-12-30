@@ -21,7 +21,7 @@ PATH
 GEM
   remote: https://rubygems.org/
   specs:
-    accept_headers (0.3.0)
+    accept_headers (0.3.2)
     ast (2.4.3)
     base64 (0.3.0)
     benchmark-malloc (0.2.0)
