@@ -2,6 +2,83 @@
 Feature: Lifecycle
   Allows us to verify lifecycle error handling and edge cases.
 
+  Scenario: Configuration alone leaves the system stopped
+    When I configure the system programmatically with a process HTTP readiness check
+    Then the system should not be started
+
+  @manual
+  Scenario: A service-only system reports successful startup
+    Given I configure the system programmatically with services without proxies
+    When I start the system
+    Then the system should be started
+
+  @manual
+  Scenario: A second start accepts the managed process's own listener
+    Given a running system with an HTTP process
+    When I start the system
+    Then the system should be started
+    And the port "12426" should be open
+
+  @manual
+  Scenario: Shutdown clears the started state
+    Given a running system with an HTTP process
+    When I attempt to stop the system
+    Then stopping the system should not raise an error
+    And the system should not be started
+
+  @manual
+  Scenario: Restart restores the started state
+    Given a running system with an HTTP process
+    When I restart the system
+    Then the system should be started
+
+  Scenario: Clearing a service-only pool resets lifecycle state
+    Given I configure the system programmatically with services without proxies
+    And I start the system
+    When I clear the pool
+    Then the system should not be started
+
+  @service @manual
+  Scenario Outline: A listener already occupies a managed process endpoint on <host>
+    Given I configure the system programmatically with a composed HTTP server
+    And I configure a process with an occupied <kind> endpoint on "<host>"
+    When I attempt to start the system
+    Then starting the system should raise an error containing:
+      | http_ready_process             |
+      | <host>:30000 is already in use |
+    And starting the system should not raise an error containing "Rollback failed"
+    And the process log should not have been created
+    And the system should not be started
+    And the port "4567" should be reusable
+    And the port "30000" should be open
+
+    Examples:
+      | kind | host             |
+      | TCP  | 127.0.0.1        |
+      | TCP  | ::ffff:127.0.0.1 |
+      | TCP  | 0.0.0.0          |
+      | HTTP | 127.0.0.1        |
+      | gRPC | 127.0.0.1        |
+
+  @manual
+  Scenario: A process cannot claim a local interface port already owned by a configured server
+    Given I configure a server and a process on the same local interface and port
+    When I attempt to start the system
+    Then starting the system should raise an error containing ":12426 is already in use"
+    And starting the system should not raise an error containing "Rollback failed"
+    And the process log should not have been created
+    And the system should not be started
+
+  @manual
+  Scenario: An unresolved HTTP readiness host does not prevent process launch
+    Given I configure a process with an unresolved HTTP readiness host
+    When I attempt to start the system
+    Then starting the system should raise an error containing:
+      | Started http_ready_process with id                    |
+      | readiness: http://nonnative.invalid:12427/test/readyz |
+    And starting the system should not raise an error containing "process exited before readiness"
+    And the system should not be started
+
   Scenario: Start errors from the pool are normalized
     Given I configure a pool that raises on start
     When I attempt to start the system
@@ -65,6 +142,7 @@ Feature: Lifecycle
     Given I configure a pool that fails to start and raises on rollback
     When I attempt to start the system
     Then starting the system should raise an error containing "Rollback failed with StandardError: boom on rollback"
+    And the system should not be started
 
   Scenario: Rollback releases resources acquired during server construction
     Given I configure the system with a constructed server before a failing server
@@ -85,11 +163,21 @@ Feature: Lifecycle
     And I start the system
     When I attempt to stop the system
     Then stopping the system should raise an error containing "server thread did not exit in time"
+    And the system should not be started
 
-  Scenario: A server can restart after a shutdown timeout
-    Given a server that timed out after 0.05 seconds during shutdown
+  @manual
+  Scenario: A server can restart while its previous worker finishes cleanup
+    Given a server that timed out after 0.3 seconds during shutdown
     When I start the system
-    Then the port "12435" should be open
+    Then the system should be started
+    And the port "12435" should be open
+
+  Scenario: A restart fails if the previous worker cannot finish cleanup in time
+    Given a server that timed out after 0.05 seconds during shutdown
+    When I attempt to start the system
+    Then starting the system should raise an error containing "previous server thread did not exit in time"
+    And the system should not be started
+    And the port "12435" should be reusable
 
   Scenario: Process rollback timeouts are included in start failures
     Given I configure the system with a process that does not exit during rollback

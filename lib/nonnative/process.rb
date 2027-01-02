@@ -5,7 +5,7 @@ module Nonnative
   #
   # A process runner:
   # - spawns a child process using the configured command and environment,
-  # - waits briefly (via the runner `wait`), and
+  # - applies an explicit `wait` or a fallback delay when no readiness checks exist, and
   # - participates in TCP readiness/shutdown checks plus optional HTTP/gRPC readiness probes
   #   orchestrated by {Nonnative::Pool}.
   #
@@ -26,12 +26,15 @@ module Nonnative
 
     # Spawns the configured process if it is not already running.
     #
+    # @raise [Nonnative::Error] if a local endpoint is already listening before launch
     # @return [Array<(Integer, Boolean)>]
     #   a tuple of:
     #   - the spawned process id (pid)
     #   - whether the process appears to still be running (non-blocking wait result)
     def start
       unless process_exists?
+        @pid = nil
+        check_available_ports
         process_spawn
         # Keep memory reads bound to the child spawned for this lifecycle.
         @memory = GetProcessMem.new(pid)
@@ -105,6 +108,34 @@ module Nonnative
     private
 
     attr_reader :pid, :timeout
+
+    def check_available_ports
+      ports = (service.ports | service.readiness.map(&:port)) - [0]
+      return if ports.empty?
+      return if service.timeout.to_f.zero?
+
+      checked = timeout.perform do
+        next true unless local_host?
+
+        ports.each { |port| Nonnative::Port.new(service, port).check_available! }
+      end
+      raise Nonnative::Error, "Timed out checking available ports on #{service.host}" unless checked
+    end
+
+    def local_host?
+      begin
+        address = Addrinfo.ip(service.host)
+      rescue SocketError
+        # The child may register its hostname during startup. Let readiness handle resolution.
+        return false
+      end
+
+      address = address.ipv6_to_ipv4 if address.ipv6_v4mapped?
+      return true if address.ipv4_loopback? || address.ipv6_loopback?
+      return true if %w[0.0.0.0 ::].include?(address.ip_address)
+
+      Socket.ip_address_list.any? { |local| local.ip_address == address.ip_address }
+    end
 
     def captured_status
       return @status unless @status.nil?

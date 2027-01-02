@@ -197,6 +197,9 @@ module Nonnative
 
       runners.each do |runner, port|
         values = runner.send(lifecycle_method)
+        # A rejected launch owns no listener for shutdown or rollback to drain.
+        next if lifecycle_method == :stop && runner.is_a?(Nonnative::Process) && values.first.nil?
+
         checks << [runner, values, port, Thread.new { check_port(port, port_method) }]
       rescue StandardError => e
         errors << lifecycle_error(action, runner, e)

@@ -96,6 +96,41 @@ Given('I configure the system programmatically with a stop error server') do
   end
 end
 
+Given('I set the server wait to {float} seconds') do |seconds|
+  Nonnative.configuration.servers.first.wait = seconds
+end
+
+Given('the server has no readiness ports') do
+  Nonnative.configuration.servers.first.ports = []
+end
+
+When('I start and stop the server {int} times') do |count|
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  count.times do
+    Nonnative.start
+    Nonnative.stop
+  end
+  @elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+end
+
+When('I measure server startup and shutdown') do
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  Nonnative.start
+  ready = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  Nonnative.stop
+  @shutdown_duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - ready
+  @startup_duration = ready - started
+end
+
+Then('the server lifecycles should finish within {float} seconds') do |seconds|
+  expect(@elapsed).to be < seconds
+end
+
+Then('startup and shutdown should each take at least {float} seconds') do |seconds|
+  expect(@startup_duration).to be >= seconds, 'startup skipped the wait'
+  expect(@shutdown_duration).to be >= seconds, 'shutdown skipped the wait'
+end
+
 Then('starting the system should happen within an adequate time') do
   expect { Nonnative.start }.to perform_under(2, warmup: 0).sec
 end

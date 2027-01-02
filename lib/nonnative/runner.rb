@@ -42,18 +42,20 @@ module Nonnative
     # @return [Nonnative::ConfigurationRunner]
     attr_reader :service
 
-    # Sleeps for the configured `wait` interval after start-related work.
+    # Applies any startup delay before readiness checks.
     #
     # @return [void]
     def wait_start
-      sleep service.wait
+      interval = service.lifecycle_wait
+      sleep interval if interval
     end
 
-    # Sleeps for the configured `wait` interval after stop-related work.
+    # Applies any shutdown delay before port checks.
     #
     # @return [void]
     def wait_stop
-      sleep service.wait
+      interval = service.lifecycle_wait
+      sleep interval if interval
     end
   end
 end

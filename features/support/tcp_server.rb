@@ -52,15 +52,19 @@ module Nonnative
     # Binds a fresh socket per perform_start call, rather than once in the constructor like
     # TCPServer, so a scenario can verify the server actually listens again after being restarted.
     class RestartableServer < Nonnative::Server
-      STOP_DELAY = 0.3
-
       def perform_start
+        raise 'previous worker still owns the server' if socket_server && !@cleanup_complete
+
         @socket_server = ::TCPServer.new(service.host, service.port)
         loop { socket_server.accept.close }
-      rescue StandardError
-        socket_server&.close
+      rescue IOError, Errno::EBADF
+        # Only the first shutdown needs forced termination. Cleanup begins when it arrives.
+        sleep unless @cleanup_complete
       ensure
-        sleep STOP_DELAY
+        unless @cleanup_complete
+          sleep 0.15
+          @cleanup_complete = true
+        end
       end
 
       def perform_stop

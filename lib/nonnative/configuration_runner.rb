@@ -21,8 +21,8 @@ module Nonnative
     # @return [String] host to bind/connect to (defaults to `"127.0.0.1"`)
     attr_accessor :host
 
-    # @return [Numeric] wait interval (seconds) used by runners between lifecycle steps
-    attr_accessor :wait
+    # @param value [Numeric] explicit delay in seconds before lifecycle checks
+    attr_writer :wait
 
     # @return [Array<Integer>] client-facing ports used for readiness/shutdown checks
     attr_reader :ports
@@ -32,13 +32,27 @@ module Nonnative
     # Defaults:
     # - `host`: `"127.0.0.1"`
     # - `ports`: `[0]`
-    # - `wait`: `0.1`
+    # - `wait`: `0.1` when there are no readiness checks
     #
     # @return [void]
     def initialize
       self.host = '127.0.0.1'
       @ports = [0]
-      self.wait = 0.1
+    end
+
+    # @return [Numeric] configured delay in seconds, or the default for unchecked runners
+    def wait
+      @wait || 0.1
+    end
+
+    # An explicit delay applies even when it equals the default.
+    #
+    # @api private
+    # @return [Numeric, nil] delay in seconds, or nil to begin checking immediately
+    def lifecycle_wait
+      return @wait if ports.any? || (respond_to?(:readiness) && readiness.any?)
+
+      wait
     end
 
     # Sets the client-facing ports for this runner.

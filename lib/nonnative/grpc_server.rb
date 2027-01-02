@@ -60,7 +60,7 @@ module Nonnative
     # @return [Object, false] the last evaluated expression from the timeout block, or `false` on timeout
     def wait_start
       timeout.perform do
-        super until server.running?
+        sleep(service.lifecycle_wait || 0.01) until server.running?
       end
     end
 
@@ -69,7 +69,7 @@ module Nonnative
     # @return [Object, false] the last evaluated expression from the timeout block, or `false` on timeout
     def wait_stop
       timeout.perform do
-        super until server.stopped?
+        sleep(service.lifecycle_wait || 0.01) until server.stopped?
       end
     end
 
