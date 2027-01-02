@@ -132,17 +132,25 @@ require 'nonnative/token'
 # Most consumers will interact with module-level methods:
 #
 # - {Nonnative.configure} / {Nonnative.configuration}
-# - {Nonnative.start} / {Nonnative.stop}
+# - {Nonnative.start} / {Nonnative.started?} / {Nonnative.stop}
 # - {Nonnative.clear} / {Nonnative.reset}
 #
 # @see Nonnative::Configuration for the configuration DSL
 # @see Nonnative::Pool for lifecycle orchestration once started
 module Nonnative
   class << self
-    # Returns or overrides the current runner pool (created on {Nonnative.start}).
+    # Returns the current runner pool (created on {Nonnative.start}).
     #
     # @return [Nonnative::Pool, nil] the pool instance, or `nil` if not started yet
-    attr_accessor :pool
+    attr_reader :pool
+
+    # Replaces the current pool and resets its lifecycle state.
+    #
+    # @param pool [Nonnative::Pool, nil]
+    def pool=(pool)
+      @started = false
+      @pool = pool
+    end
 
     # Returns the current configuration (memoized).
     #
@@ -263,6 +271,14 @@ module Nonnative
       kind.nil? || kind == 'none' ? NoProxy : proxies.fetch(kind) { raise ArgumentError, "Unsupported proxy kind '#{kind}'" }
     end
 
+    # Reports successful startup until shutdown, a failed start or pool replacement.
+    # This does not probe endpoints or check whether a child has since exited.
+    #
+    # @return [Boolean] whether the current lifecycle started successfully
+    def started?
+      @started == true
+    end
+
     # Starts all configured services, servers, and processes, and waits for readiness.
     #
     # Readiness is determined by port checks, plus optional process HTTP/gRPC readiness and optional
@@ -271,9 +287,11 @@ module Nonnative
     # @return [void]
     # @raise [Nonnative::StartError] if one or more runners fail to start or become ready in time
     def start
-      @pool ||= Nonnative::Pool.new(configuration)
       errors = []
+      @started = false
+      @pool ||= Nonnative::Pool.new(configuration)
       errors.concat(@pool.start)
+      @started = errors.empty?
       nil
     rescue StandardError => e
       errors << unexpected_lifecycle_error(:start, e)
@@ -291,6 +309,7 @@ module Nonnative
     # @raise [Nonnative::StopError] if one or more runners fail to stop in time
     def stop
       errors = []
+      @started = false
       return if @pool.nil?
 
       errors.concat(@pool.stop)
@@ -330,7 +349,7 @@ module Nonnative
     #
     # @return [void]
     def clear_pool
-      @pool = nil
+      self.pool = nil
     end
 
     # Clears memoized configuration, logger, observability client, and pool.

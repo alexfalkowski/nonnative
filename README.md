@@ -72,7 +72,7 @@ Common runner fields:
 Process/server fields:
 - `ports`: client-facing ports. These are also used for readiness/shutdown port checks.
 - `timeout`: max time (seconds) for each readiness/shutdown check. For processes, the same value also bounds optional HTTP/gRPC probes and graceful child exit after the stop signal. For servers, it also bounds worker-thread cleanup after the stop hook returns. Defaults to `1.0`. A value of `0` fails immediately; setting it to `nil` programmatically does the same.
-- `wait`: small sleep (seconds) between lifecycle steps.
+- `wait`: optional delay in seconds before startup checks and after server thread cleanup. Omit it to start checking immediately. A runner with `ports: []` and no readiness probes keeps the 0.1 second delay. An explicit value, including `0` or `0.1`, overrides the default. In-process gRPC servers use this value as the interval between state checks.
 - `log`: per-runner log file used by process output redirection or server implementations.
 
 Process-only fields:
@@ -83,9 +83,13 @@ Service fields:
 - `timeout`: max time (seconds) for opt-in service readiness checks. Defaults to `1.0`. A value of `0` fails immediately; setting it to `nil` programmatically does the same.
 - `readiness`: optional list of startup readiness checks. Supported kind is `tcp`, which requires explicit `host` and `port`.
 
-Nonnative readiness and shutdown checks are TCP port checks by default. Configure process/server ports that are dedicated to the test run; if another process is already listening on the same endpoint, results are undefined. Processes can also opt into HTTP and gRPC readiness checks that run after TCP readiness succeeds. HTTP readiness sends a plain HTTP `GET` without configurable request headers and is ready only when the final response is 2xx. gRPC readiness uses the standard health `Check` over an insecure channel and is ready only for `SERVING`. Services do not get automatic TCP readiness/shutdown checks, but can opt into TCP startup readiness for externally managed dependencies. HTTP readiness paths must be path-only values, such as `/test/readyz`; absolute URLs and scheme-relative URLs are rejected.
+Use dedicated process and server ports for each test run. Before spawning a managed process, Nonnative tries one TCP connection to each distinct local port listed in `ports` or HTTP/gRPC readiness checks. If a listener accepts, startup fails with `Nonnative::StartError` before sending any health request. This check uses the runner timeout, skips port `0` and cannot prevent another process from binding later or verify the listener's PID.
 
-Process readiness checks retry up to the configured timeout. If the child exits, Nonnative stops retrying after the active probe finishes and reports the exit status or signal in the startup error.
+With a timeout of `0` or a programmatic `nil`, Nonnative skips the entire availability check and can still launch the child. If the hostname does not resolve before launch, Nonnative also leaves resolution to the configured readiness checks. For a child that registers its own hostname, use `ports: []` with an HTTP readiness check to retry name resolution during startup.
+
+Nonnative checks TCP ports by default. Processes can also opt into HTTP and gRPC readiness checks that run after TCP readiness succeeds. HTTP readiness sends a plain HTTP `GET` without configurable request headers and is ready only when the final response is 2xx. gRPC readiness uses the standard health `Check` over an insecure channel and is ready only for `SERVING`. Services do not get automatic TCP readiness/shutdown checks, but can opt into TCP startup readiness for externally managed dependencies. HTTP readiness paths must be path-only values, such as `/test/readyz`. Absolute URLs and scheme-relative URLs are rejected.
+
+Process readiness checks retry up to the configured timeout. If the child exits, Nonnative stops retrying after the active probe finishes and reports the exit status or signal in the startup error. If a process needs more time to become ready after opening its ports, configure an HTTP or gRPC probe. Set `wait: 0.1` to restore the previous fixed delay.
 
 > [!WARNING]
 > TCP readiness and shutdown checks only prove that a TCP port opened or closed. HTTP and gRPC readiness are process-only. Service readiness is TCP-only and should target the dependency endpoint that must be reachable before managed servers/processes start.
@@ -105,6 +109,20 @@ Nonnative.stop
 ```
 
 `Nonnative.start` runs ordered tiers: service lifecycle calls and optional readiness checks complete, then server lifecycle and readiness checks complete, then process lifecycle and readiness checks run. A failed service lifecycle call or readiness check prevents later tiers; other collected startup errors trigger rollback after the attempted tiers finish. `Nonnative.stop` reverses the tiers: processes, servers, then services. Model dependencies in that direction; a managed server can satisfy a process dependency, but a server cannot wait on a managed process. Startup failures raise `Nonnative::StartError`, and shutdown failures raise `Nonnative::StopError`.
+
+Use `Nonnative.started?` in shared suite helpers to reuse a running system. Only stop the system if the helper started it.
+
+```ruby
+started_here = !Nonnative.started?
+Nonnative.start if started_here
+begin
+  # run tests...
+ensure
+  Nonnative.stop if started_here
+end
+```
+
+`started?` returns `true` after a successful start, including for server-only and service-only suites. It returns `false` before startup, after a failed start, when shutdown begins, or when the pool is cleared or replaced. An unexpected child exit leaves the flag unchanged so a helper won't silently restart a crashed process. A failed shutdown can still require cleanup even when `started?` is false.
 
 To restart HTTP or gRPC servers with the same configuration, call `Nonnative.stop` followed by `Nonnative.start`.
 
@@ -282,14 +300,10 @@ Nonnative.configure do |config|
     p.name = 'start_1'
     p.command = -> { ['bin/start-test-service', '12_321'] }
     p.timeout = 5
-    p.wait = 0.1
     p.ports = [12_321]
     p.log = '12_321.log'
     p.signal = 'INT' # Possible values are described in Signal.list.keys.
-    p.readiness = [
-      { kind: 'http', port: 12_321, path: '/test/readyz' },
-      { kind: 'grpc', port: 12_322, service: 'example.v1.ExampleService' }
-    ]
+    p.readiness = [{ kind: 'http', port: 12_321, path: '/test/readyz' }]
     p.environment = { # Pass environment variables to process.
       'TEST' => 'true'
     }
@@ -299,9 +313,9 @@ Nonnative.configure do |config|
     p.name = 'start_2'
     p.command = -> { ['bin/start-test-service', '12_322'] }
     p.timeout = 0.5
-    p.wait = 0.1
     p.ports = [12_322]
     p.log = '12_322.log'
+    p.readiness = [{ kind: 'grpc', port: 12_322, service: 'example.v1.ExampleService' }]
   end
 end
 ```
@@ -320,7 +334,6 @@ processes:
       - bin/start-test-service
       - "12_321"
     timeout: 5
-    wait: 1
     ports:
       - 12321
     log: 12_321.log
@@ -329,9 +342,6 @@ processes:
       - kind: http
         port: 12321
         path: /test/readyz
-      - kind: grpc
-        port: 12322
-        service: example.v1.ExampleService
     environment: # Pass environment variables to process.
       TEST: true
   -
@@ -340,10 +350,13 @@ processes:
       - bin/start-test-service
       - "12_322"
     timeout: 5
-    wait: 1
     ports:
       - 12322
     log: 12_322.log
+    readiness:
+      - kind: grpc
+        port: 12322
+        service: example.v1.ExampleService
 ```
 
 Then load the file with
@@ -402,7 +415,9 @@ module Nonnative
 end
 ```
 
-Rollback calls `perform_stop` for every successfully constructed server, even when a later constructor fails before any server thread starts. Keep `perform_stop` safe in that state and use it to release resources acquired during initialization. After `perform_stop` requests shutdown, Nonnative waits up to the server `timeout` for the owned thread to finish. A thread that exceeds the timeout is terminated and causes `Nonnative.stop` to raise `Nonnative::StopError`; the server can still be started again afterward.
+Rollback calls `perform_stop` for every successfully constructed server, even when a later constructor fails before any server thread starts. Keep `perform_stop` safe in that state and use it to release resources acquired during initialization.
+
+After `perform_stop` requests shutdown, Nonnative waits up to the server `timeout` for the worker thread to finish. If the timeout expires, Nonnative requests termination and `Nonnative.stop` raises `Nonnative::StopError`. You can restart the server immediately. If the previous worker is still cleaning up, `Nonnative.start` waits up to the server `timeout` for it to exit. If cleanup still hasn't finished, startup raises `Nonnative::StartError` without launching a second worker.
 
 Set it up programmatically:
 

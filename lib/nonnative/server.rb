@@ -5,7 +5,7 @@ module Nonnative
   #
   # A server runner:
   # - starts a Ruby thread that runs {#perform_start},
-  # - waits briefly (via the runner `wait`), and
+  # - applies an explicit `wait` or a fallback delay when no ports are configured, and
   # - participates in readiness/shutdown via TCP port checks orchestrated by {Nonnative::Pool}.
   #
   # Concrete server implementations are expected to subclass {Nonnative::Server} and implement:
@@ -30,14 +30,18 @@ module Nonnative
 
     # Starts the server thread if it is not already running.
     #
-    # A thread retained from a stop that exceeded its timeout is treated as not running, so a server
-    # can be restarted even if a prior {#stop} never observed that thread's actual termination.
+    # After a shutdown timeout, allow the previous worker up to the configured timeout to finish
+    # its cleanup before starting a replacement.
     #
+    # @raise [Nonnative::Error] if the previous worker is still cleaning up after the timeout
     # @return [Array<(Integer, TrueClass)>]
     #   a tuple of:
     #   - a stable identifier for this server instance (`object_id`)
     #   - `true` (thread creation itself is considered started; readiness is checked separately)
     def start
+      # Once the stop hook has run, a live worker can only be finishing cleanup.
+      raise Nonnative::Error, 'previous server thread did not exit in time' unless @cleanup_required || drain_thread(thread)
+
       unless thread&.alive?
         @error = nil
         @cleanup_required = true
@@ -71,13 +75,14 @@ module Nonnative
       return object_id unless @cleanup_required || owned_thread
 
       perform_cleanup
-      stopped = drain_thread(owned_thread) == :drained
+      stopped = drain_thread(owned_thread)
+      owned_thread.terminate unless stopped
       wait_stop
       @thread = nil unless owned_thread&.alive?
+      return [object_id, false] unless stopped
 
-      Nonnative.logger.info "stopped server '#{service.name}'" if stopped
-
-      stopped ? object_id : [object_id, false]
+      Nonnative.logger.info "stopped server '#{service.name}'"
+      object_id
     end
 
     # Describes how the server thread terminated before becoming ready, for lifecycle diagnostics.
@@ -106,11 +111,7 @@ module Nonnative
     end
 
     def drain_thread(owned_thread)
-      return :drained if owned_thread.nil? || !owned_thread.alive?
-      return :drained if timeout.perform { owned_thread.join }
-
-      owned_thread.terminate
-      :timed_out
+      !owned_thread&.alive? || timeout.perform { owned_thread.join }
     end
   end
 end

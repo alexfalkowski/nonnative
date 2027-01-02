@@ -15,6 +15,26 @@ Feature: Benchmark
     Then stopping the system should happen within an adequate time
 
   @manual
+  Scenario: Repeated server lifecycles finish without fixed delays
+    Given I configure the system programmatically with a composed HTTP server
+    When I start and stop the server 5 times
+    Then the server lifecycles should finish within 0.45 seconds
+
+  @manual
+  Scenario: An explicit server wait still applies on startup and shutdown
+    Given I configure the system programmatically with a composed HTTP server
+    And I set the server wait to 0.1 seconds
+    When I measure server startup and shutdown
+    Then startup and shutdown should each take at least 0.1 seconds
+
+  @manual
+  Scenario: A server without readiness checks keeps its default wait
+    Given I configure the system programmatically with a composed HTTP server
+    And the server has no readiness ports
+    When I measure server startup and shutdown
+    Then startup and shutdown should each take at least 0.1 seconds
+
+  @manual
   Scenario: Startup fails when a server exits before readiness
     Given I configure the system programmatically with a no op server
     When I attempt to start the system

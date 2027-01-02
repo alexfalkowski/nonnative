@@ -15,12 +15,25 @@ module Nonnative
   #
   # @see Nonnative::Pool for how these checks are orchestrated during start/stop
   class Port
+    POLL_INTERVAL = 0.01
+
     # @param process [#host, #timeout] runner configuration providing connection details
     # @param port [Integer] port to check
     def initialize(process, port = process.port)
       @process = process
       @port = port
       @timeout = Nonnative::Timeout.new(process.timeout)
+    end
+
+    # Checks once before spawning, within the process startup timeout.
+    #
+    # @api private
+    # @raise [Nonnative::Error] if a listener already accepts connections
+    def check_available!
+      open_socket
+      raise Nonnative::Error, "#{endpoint} is already in use"
+    rescue Errno::ECONNREFUSED
+      nil
     end
 
     # Returns whether the configured host/port becomes connectable before the timeout elapses.
@@ -33,13 +46,16 @@ module Nonnative
     def open?
       Nonnative.logger.info "checking if port '#{port}' is open on host '#{process.host}'"
 
+      # A local server may only need one thread switch to bind its listener.
+      interval = 0.001
       timeout.perform do
         next false if block_given? && !yield
 
         open_socket
         true
       rescue Errno::ECONNREFUSED, Errno::EHOSTUNREACH
-        sleep_interval
+        sleep interval
+        interval = [interval * 2, POLL_INTERVAL].min
         retry
       end
     end
@@ -57,7 +73,7 @@ module Nonnative
         open_socket
         raise Nonnative::Error
       rescue Nonnative::Error
-        sleep_interval
+        sleep POLL_INTERVAL
         retry
       rescue Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ECONNRESET
         true
@@ -77,10 +93,6 @@ module Nonnative
 
     def open_socket
       TCPSocket.new(process.host, port).close
-    end
-
-    def sleep_interval
-      sleep 0.01
     end
   end
 end

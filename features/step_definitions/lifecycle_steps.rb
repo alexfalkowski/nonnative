@@ -1,5 +1,41 @@
 # frozen_string_literal: true
 
+Given('a running system with an HTTP process') do
+  configure_http_readiness_process(status: 200)
+  Nonnative.start
+end
+
+Given('I configure a process with an occupied {word} endpoint on {string}') do |kind, host|
+  configure_http_readiness_process(status: 200)
+  process = configured_process('http_ready_process')
+  process.host = host
+  process.log = "test/reports/#{SecureRandom.hex(4)}.log"
+  case kind
+  when 'TCP'
+    process.ports = [30_000]
+    process.readiness = []
+  when 'HTTP' then process.readiness = [{ kind: 'http', port: 30_000, path: '/test/readyz' }]
+  when 'gRPC' then process.readiness = [{ kind: 'grpc', port: 30_000, service: 'test' }]
+  end
+end
+
+Given('I configure a server and a process on the same local interface and port') do
+  configure_http_readiness_process(status: 200)
+  process = configured_process('http_ready_process')
+  process.host = Socket.ip_address_list.find(&:ipv4_private?)&.ip_address || '127.0.0.1'
+  process.readiness = []
+  process.log = "test/reports/#{SecureRandom.hex(4)}.log"
+
+  add_server(Nonnative.configuration, name: 'tcp_server', klass: Nonnative::Features::TCPServer, host: process.host, ports: process.ports, timeout: 1)
+end
+
+Given('I configure a process with an unresolved HTTP readiness host') do
+  configure_http_readiness_process(status: 200)
+  process = configured_process('http_ready_process')
+  process.host = 'nonnative.invalid'
+  process.ports = []
+end
+
 Given('I configure a pool that raises on start') do
   Nonnative.pool = Nonnative::Features::FailingPool.new(start_error: StandardError.new('boom on start'))
 end
@@ -114,7 +150,6 @@ Given('a server that timed out after {float} seconds during shutdown') do |timeo
       host: '127.0.0.1',
       klass: Nonnative::Features::RestartableServer,
       timeout:,
-      wait: 0,
       ports: [12_435],
       log: 'test/reports/12_435.log'
     )
@@ -146,6 +181,15 @@ Given('I configure the system with a process that opens only one configured port
       process.signal = 'INT'
     end
   end
+end
+
+When('I restart the system') do
+  Nonnative.stop
+  Nonnative.start
+end
+
+When('I clear the pool') do
+  Nonnative.clear_pool
 end
 
 When('I retry startup with a writable system log') do
@@ -241,6 +285,18 @@ end
 
 When('I require {string} in an instrumented subprocess') do |path|
   run_subprocess(startup_hook_recording_script(path))
+end
+
+Then('the system should be started') do
+  expect(Nonnative.started?).to be(true)
+end
+
+Then('the system should not be started') do
+  expect(Nonnative.started?).to be(false)
+end
+
+Then('the process log should not have been created') do
+  expect(File.exist?(configured_process('http_ready_process').log)).to be(false)
 end
 
 Then('starting the system should raise an error containing {string}') do |message|
